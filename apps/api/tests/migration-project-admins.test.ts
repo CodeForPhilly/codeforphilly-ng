@@ -22,6 +22,8 @@ import { createFullDataRepo } from './helpers/test-full-repo.js';
 
 const exec = promisify(execFile);
 const GITSHEETS_CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'node_modules', '.bin', 'gitsheets');
+/** The published contract documents (immutable), for adopting an older version. */
+const CONTRACTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'contracts', 'codeforphilly.org');
 
 const NOW = '2026-05-15T18:42:00Z';
 const id = (n: number): string => `01951a3c-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -146,6 +148,15 @@ describe('project-admins migration', () => {
       });
     // Old-shape records fail v3, so adoption must come after the migration.
     await expect(exec(GITSHEETS_CLI, ['contracts', 'verify', '--git-dir', data.path, '--ref', 'main'])).rejects.toThrow();
+    // The vendored mirror carries only v3 now, as the data repo does; vendor
+    // the published v2 documents so the branch can still declare them.
+    for (const sheet of ['project-memberships', 'projects']) {
+      await exec(GITSHEETS_CLI, [
+        'contracts', 'adopt', join(CONTRACTS_DIR, sheet, 'v2.json'),
+        '--git-dir', data.path, '--commit-to', 'main', '--message', `adopt ${sheet} v2`,
+        '--author-name', 'cfp test', '--author-email', 'test@example.org',
+      ]);
+    }
     await declare(2);
     const result = await migrateProjectAdmins({ dataRepo: data.path, branch: 'main' });
     expect(result.membershipsMigrated).toBe(4);
