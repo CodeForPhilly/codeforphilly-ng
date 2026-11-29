@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 depends: [membership-applications, slack-account-link]
 specs:
   - specs/api/agent-applications.md
