@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 depends: []
 specs:
   - specs/api/slack-link.md
@@ -51,15 +51,15 @@ Account screen's Slack row; purge removes the link.
 
 ## Validation
 
-- [ ] Tests: a code redeems once for the person who issued it; expired, reused and unknown codes all return the same `404 code_invalid`; issuing a new code voids the old one
-- [ ] Tests: a Slack user linked to account A cannot be linked to B (`409 slack_user_linked`); disconnect clears it; wrong `slackTeamId` → `422`
-- [ ] Tests: a grant without `slack:link` gets `401`/`403` on the agent route; 11 failed redemptions in an hour are refused
-- [ ] No code or Slack id appears in either data store's public side, any commit, or request logs (log redaction test)
-- [ ] Minting `projects:applications:decide` without `projects:applications:read` and `slack:link` returns `422`
+- [x] Tests: a code redeems once for the person who issued it; expired, reused and unknown codes all return the same `404 code_invalid`; issuing a new code voids the old one
+- [x] Tests: a Slack user linked to account A cannot be linked to B (`409 slack_user_linked`); disconnect clears it; wrong `slackTeamId` → `422`
+- [x] Tests: a grant without `slack:link` gets `401`/`403` on the agent route; 11 failed redemptions in an hour are refused
+- [x] No code or Slack id appears in either data store's public side, any commit, or request logs (log redaction test)
+- [x] Minting `projects:applications:decide` without `projects:applications:read` and `slack:link` returns `422`
 - [ ] `agent-grants/v2` adopted and mirrored; CI passes
-- [ ] Browser: Account → Connect Slack shows a code; redeeming it with a test grant via the API turns the row to "Connected"
+- [x] Browser: Account → Connect Slack shows a code; redeeming it with a test grant via the API turns the row to "Connected"
 - [ ] End to end with the ops bot in the real workspace (awaits the bot PR)
-- [ ] `npm run type-check && npm run lint && npm test` clean
+- [x] `npm run type-check && npm run lint && npm test` clean
 
 ## Risks / unknowns
 
@@ -68,4 +68,48 @@ Account screen's Slack row; purge removes the link.
 
 ## Notes
 
+- **Two criteria open.** `agent-grants/v2` is generated, published in
+  `contracts/` and mirrored into `apps/api/gitsheets/` (vendored with
+  `gitsheets contracts adopt`; the sheet config declares v2), but adopting
+  it on the data repo's branches is codeforphilly-data work, so CI's
+  `check:sheet-configs` will report drift until then (as for the v3
+  contracts in this branch's base). The end-to-end check waits on the bot's
+  DM handler; its `awaits:` entry stays because that PR is still to come.
+- **Spec fixes** (`docs(specs): settle the gaps…`): the code is 8 characters
+  shown as two groups of four (the example had 7); the code response carries
+  `botDmUrl` (`SLACK_OPS_BOT_DM_URL`) so the row can link the bot's name; an
+  account with no private profile is refused (`422 no_private_profile`);
+  redemption fails closed with no `SLACK_TEAM_ID`; a 409 does not spend the
+  code; `/me`'s `slack` in auth.md; both linking paths are credential
+  endpoints; agent-grants contract v2 in data-model.
+- **Lockout is per agent account** (the spec says per agent; the plan's
+  Approach said per grant): ten `code_invalid` answers in an hour lock that
+  agent out for an hour, even for a valid code. A wrong workspace or a 409
+  does not count as a failure.
+- **`/api/agent/*` checks the scope before the body** (a `preValidation`
+  hook), and the scope's companions at use as well as at mint, so a grant
+  record written by hand without them is refused (`401`).
+- **Profile rewrites keep the link.** Four places rebuilt the private profile
+  field by field (GitHub email change, claim, claim merge, staff email edit)
+  and would have dropped `slack`; they carry it. A claim merge keeps a link
+  made from either account. Not guarded: a lost update if a GitHub sign-in
+  rewrites the profile in the same instant as a redemption (both
+  read-then-write the private profile).
+- Redemptions run one at a time in-process, so two cannot link one Slack
+  user to two accounts. Codes are swept on read; a restart drops them.
+- Browser check on a local app with made-up fixtures: signed in as a test
+  member by legacy password, Account → Connect Slack showed a code and the
+  DM instruction with the bot link; redeeming it with a test grant via the
+  API turned the row to "Connected to Slack ✓ since …" with Disconnect, on
+  its next poll. Neither data repo history nor the API log held the code or
+  the Slack id; the private profiles file held the id.
+- Gate at this commit's tree: check-contracts, type-check, lint, tests
+  (API 68 files / 807, web 36 / 218, shared 5 / 120) clean.
+
 ## Follow-ups
+
+- codeforphilly-data: adopt `agent-grants/v2` on `empty`, `fixture`,
+  `legacy-import`, then `published` at release (no migration: v2 only widens
+  the scope enum).
+- Deploy: set `SLACK_TEAM_ID` (and optionally `SLACK_OPS_BOT_DM_URL`) in the
+  ConfigMap; without it no link can be made.
