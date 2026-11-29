@@ -88,7 +88,7 @@ describe('needs', () => {
     expect(roleOf(R.a)).toMatchObject({ status: 'filled', filledByIds: [fid(P.ben), fid(P.cal)] });
     expect(memberCount()).toBe(before);
 
-    res = await call(P.ada, 'POST', `/api/projects/proj/help-wanted/${R.a}/reopen`);
+    expect((await call(P.ada, 'POST', `/api/projects/proj/help-wanted/${R.a}/reopen`)).statusCode).toBe(200);
     expect(roleOf(R.a)).toMatchObject({ status: 'open', filledByIds: [] });
   });
 

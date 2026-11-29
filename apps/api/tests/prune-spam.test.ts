@@ -119,7 +119,6 @@ async function slugsOn(repoPath: string, ref: string, root: string): Promise<str
 
 describe('prune-spam', () => {
   it('applies the aggregation rule, cascades, and commits onto the branch', async () => {
-    const roleId = uuid(900);
     const { data, evaluationsPath } = await setup({
       people: [
         person(1, 'spammer'),

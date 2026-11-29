@@ -23,7 +23,7 @@ import {
 import type { DualStoreTx } from '../store/store.js';
 import { personBySlug, type InMemoryState } from '../store/memory/state.js';
 import { StateApply } from '../store/state-apply.js';
-import { ApiNotFoundError, ApiValidationError, ConflictError } from '../lib/errors.js';
+import { ApiNotFoundError, ApiValidationError } from '../lib/errors.js';
 import { requireAuth } from '../auth/require.js';
 import type { SessionContext } from '../auth/middleware.js';
 import { applyTagsForEntity, type TagAssignmentInput, type TagNamespace } from './tag.write.js';
@@ -33,7 +33,7 @@ const MAX_DESCRIPTION = 4_000;
 /** `detailsUrl`: an https URL, or null/absent. */
 function checkDetailsUrl(url: string | null | undefined): void {
   if (url === undefined || url === null || url === '') return;
-  let ok = false;
+  let ok: boolean;
   try {
     ok = new URL(url).protocol === 'https:';
   } catch {
