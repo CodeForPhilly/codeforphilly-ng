@@ -29,7 +29,7 @@ const ITEM = {
   },
 };
 
-function mockApi(listStatus = 200) {
+function mockApi(listStatus = 200, item: unknown = ITEM) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(((input: string, init?: RequestInit) => {
     if (input.startsWith('/api/auth/me')) {
       return Promise.resolve(json(200, mockOk({ person: { id: 'u1', slug: 'ada', fullName: 'Ada', accountLevel: 'user', avatarUrl: null }, accountLevel: 'user' })));
@@ -37,7 +37,7 @@ function mockApi(listStatus = 200) {
     if (input.includes('/applications/pat/')) return Promise.resolve(json(200, mockOk({})));
     if (input.includes('/api/projects/proj/applications')) {
       if (listStatus !== 200) return Promise.resolve(json(listStatus, { success: false, error: { code: 'forbidden', message: 'no' } }));
-      return Promise.resolve(json(200, { success: true, data: [ITEM], metadata: { page: 1, perPage: 20, totalItems: 1, totalPages: 1, counts: { open: 1, accepted: 0, closed: 0 } } }));
+      return Promise.resolve(json(200, { success: true, data: [item], metadata: { page: 1, perPage: 20, totalItems: 1, totalPages: 1, counts: { open: 1, accepted: 0, closed: 0 } } }));
     }
     if (input.startsWith('/api/projects/proj')) return Promise.resolve(json(200, mockOk({ slug: 'proj', title: 'Proj' })));
     void init;
@@ -100,5 +100,21 @@ describe('ProjectApplications', () => {
     mockApi(403);
     render();
     expect(await screen.findByText(/only this project's admins and site staff/i)).toBeInTheDocument();
+  });
+
+  it('an agent-recorded decision says "via the ops bot", naming the admin who decided', async () => {
+    mockApi(200, {
+      ...ITEM,
+      state: 'member',
+      application: {
+        ...ITEM.application,
+        status: 'accepted',
+        decidedBy: { slug: 'ada', fullName: 'Ada Admin', avatarUrl: null },
+        decidedAt: '2026-11-21T00:00:00Z',
+        decidedVia: 'agent',
+      },
+    });
+    render();
+    expect(await screen.findByText(/Accepted by Ada Admin, .* via the ops bot/)).toBeInTheDocument();
   });
 });
