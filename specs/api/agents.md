@@ -3,8 +3,8 @@
 An **agent** is an automated moderator: a program, not a person, that staff
 let act on the [admin members roster](../screens/admin-members.md). It has its
 own site account and reaches the API with a **grant**: a bearer token an
-administrator mints for it, scoped to moderation and nothing else. It can do
-two things, each under its own scope:
+administrator mints for it, with a fixed list of narrow scopes. For
+moderation it can do two things, each under its own scope:
 
 - **Vote** `spam` / `not spam` on a member who only *looks* like spam. Its
   votes are labeled as an agent's in the data and on the roster, they **stage**
@@ -19,6 +19,12 @@ Those are the operator's two cases: "When someone actually posts spam, purge
 immediately. For signups that are obviously spam but haven't posted anything
 spammy, log a spam vote to put them in the 3-day purge queue pending doing
 anything that makes them not look like spam."
+
+It can also help coordinate project applications in Slack: link members' Slack
+accounts, read a feed of applications, and record a project admin's accept or
+close on that admin's behalf ([agent-applications.md](agent-applications.md)).
+That last is the only scope that acts for a person
+([authorization.md → On behalf of a project admin](../behaviors/authorization.md#on-behalf-of-a-project-admin)).
 
 The first agent is Code for Philly's ops bot. The site does not care what runs
 behind a grant; it cares that the grant is narrow, attributable and revocable.
@@ -79,6 +85,9 @@ and a hard expiry.
 | `moderation:read` | `GET /api/admin/members` and `GET /api/admin/members/:slug`, with the redactions in [moderation.md → Agent callers](moderation.md#agent-callers). |
 | `moderation:vote` | `POST /api/admin/members/:slug/vote` and `DELETE /api/admin/members/:slug/vote`, within the [agent vote rules](moderation.md#agent-votes). |
 | `moderation:purge` | `POST /api/admin/members/:slug/purge`, within the [agent purge rules](moderation.md#agent-purges). |
+| `slack:link` | `POST /api/agent/slack-links`: redeem a member's linking code ([slack-link.md](slack-link.md)). |
+| `projects:applications:read` | `GET /api/agent/events`: application events with the offer text and the admins' linked Slack ids ([agent-applications.md](agent-applications.md)). |
+| `projects:applications:decide` | `POST /api/agent/applications/:projectSlug/:personSlug/decision`: accept or close an open application on a named, verified project admin's behalf. Requires `projects:applications:read` and `slack:link`. |
 
 There are no other scopes. A grant does not make its holder `user`, `self` or
 `staff` anywhere else ([authorization.md → Agent grants](../behaviors/authorization.md#agent-grants)).
@@ -87,7 +96,10 @@ There are no other scopes. A grant does not make its holder `user`, `self` or
 administrator can let an agent stage votes without letting it delete anything.
 A grant with `moderation:purge` must also carry `moderation:read` (`422`
 otherwise): an agent that cannot read the roster cannot check what it is about
-to delete. Scopes are fixed for a grant's life; adding purge to an agent is a
+to delete. Likewise `projects:applications:decide` requires
+`projects:applications:read` and `slack:link` (`422` otherwise), and is never
+implied by them: reading applications does not let an agent decide them.
+Scopes are fixed for a grant's life; adding purge to an agent is a
 new grant and a revoke of the old one, so the change is its own public
 `agent.grant` commit.
 
@@ -226,7 +238,7 @@ are committed as the agent: [moderation.md](moderation.md#agent-votes).)
 ## Errors
 
 - `422 validation_failed` — unknown scope, `moderation:purge` without
-  `moderation:read`, `expiresInDays` out of range, missing `bio` or `grant`,
+  `moderation:read`, `projects:applications:decide` without its two companions, `expiresInDays` out of range, missing `bio` or `grant`,
   bad or taken slug, or a slug with moderation history (`slug_retired`)
 - `404 not_found` — not an administrator (staff for `GET` and
   `withdraw-votes`), or no such agent or grant
