@@ -182,12 +182,15 @@ site closing one for age (`closedBy = site`) write the same fields, without
 
 ## Spam and deactivated accounts
 
-- **Hidden everywhere.** Records whose person is deactivated (by themselves or
-  by a spam vote) are left out of every list, count, admin view, notification
-  and agent feed, the way deactivated people are left out of public lists
-  ([person-lifecycle.md](person-lifecycle.md)). They are not changed: a `legit`
-  vote that reactivates the person brings them back as they were. A held or
-  open application's 30-day clock keeps running while hidden.
+- **Hidden everywhere.** Follower and applicant records whose person is
+  deactivated (by themselves or by a spam vote) are left out of every list,
+  count, admin view, notification and agent feed, the way deactivated people
+  are left out of public lists ([person-lifecycle.md](person-lifecycle.md)).
+  A deactivated member stays on the member list as the "Deactivated user"
+  placeholder, gets no email, and never counts as an active admin. No record
+  is changed: a `legit` vote that reactivates the person brings them back as
+  they were. A held or open application's 30-day clock keeps running while
+  hidden.
 - **Purge** deletes the person's records in every state with the rest of their
   data ([person-lifecycle.md](person-lifecycle.md#purge-cascading-hard-delete-admin-only)).
 - **No reward.** An application or a follow puts nothing on a project's public
