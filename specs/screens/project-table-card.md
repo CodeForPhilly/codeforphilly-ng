@@ -58,4 +58,4 @@ fits one US Letter or A4 page in portrait, black on white.
   Project", and it is also what a curious passer-by should see. A link that
   joins on arrival would make scanning a commitment.
 - **Anyone can print one.** The project page is public, so its card is
-  too; whoever is staffing the table doesn't have to be the maintainer.
+  too; whoever is staffing the table doesn't have to be an admin.
