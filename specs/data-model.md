@@ -206,7 +206,7 @@ is (its hash is private — [private-storage.md](behaviors/private-storage.md)).
 
 **Sheet:** `agent-grants`
 **Path template:** `agent-grants/${personSlug}/${id}.toml`
-**Contract:** `codeforphilly.org/agent-grants/v1`
+**Contract:** `codeforphilly.org/agent-grants/v2` (v2 adds the Slack and applications scopes)
 
 | Field | Type | Notes |
 | ------- | ------ | ------- |

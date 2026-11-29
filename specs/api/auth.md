@@ -223,7 +223,7 @@ Empty body. The flow is purely redirect-driven.
 
 ## GET /api/auth/me
 
-Returns the current Person (full PersonResponse shape — see [api/people.md](people.md)) plus `accountLevel`, `hasGitHubLink`, and `lastLoginMethod`. Used by the SPA on load to bootstrap the auth context and decide whether to render the "Connect GitHub" banner.
+Returns the current Person (full PersonResponse shape — see [api/people.md](people.md)) plus `accountLevel`, `hasGitHubLink`, `lastLoginMethod`, and `slack`. Used by the SPA on load to bootstrap the auth context and decide whether to render the "Connect GitHub" banner.
 
 ### Response — 200
 
@@ -234,14 +234,17 @@ Returns the current Person (full PersonResponse shape — see [api/people.md](pe
     "person": { /* PersonResponse */ },
     "accountLevel": "staff",
     "hasGitHubLink": true,
-    "lastLoginMethod": "github"
+    "lastLoginMethod": "github",
+    "slack": { "linked": true, "linkedAt": "2026-11-20T…" }
   }
 }
 ```
 
 `hasGitHubLink` is `Person.githubUserId !== null`. `lastLoginMethod` is one of `"github" | "legacy_password" | "password_reset"`; the SPA can use it to render UI hints (e.g., "Signed in via password — connect GitHub for faster sign-in next time" inline on `/account`).
 
-If no session, returns 200 with `data.person = null`, `data.accountLevel = "anonymous"`, `hasGitHubLink = false`, `lastLoginMethod = null`. (We deliberately do not 401 here — the frontend calls this on every page load including public pages.)
+`slack` is whether the person has a verified [Slack link](slack-link.md) and since when (`{ linked: false, linkedAt: null }` when not); it never carries the Slack user id.
+
+If no session, returns 200 with `data.person = null`, `data.accountLevel = "anonymous"`, `hasGitHubLink = false`, `lastLoginMethod = null`, `slack = null`. (We deliberately do not 401 here — the frontend calls this on every page load including public pages.)
 
 The PersonResponse for self includes `email` (fetched from PrivateProfile) and `newsletter` state. For staff viewing other people, see [api/people.md](people.md) on which private fields are visible.
 
