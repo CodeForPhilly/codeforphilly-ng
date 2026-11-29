@@ -22,17 +22,35 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { api, ApiError, type ProjectDetail } from '@/lib/api';
+import { formatAbsoluteDate, formatRelativeTime } from '@/lib/time';
 
 interface JoinBlockProps {
   project: ProjectDetail;
   signedIn: boolean;
   /** Refetch the project after a change. */
   onChanged: () => Promise<unknown>;
+  /** Open the apply form. */
+  onApply: () => void;
 }
 
-export function JoinBlock({ project, signedIn, onChanged }: JoinBlockProps) {
+/** The project has no active admin: the message in place of Apply. */
+function NoActiveAdmin() {
+  return (
+    <p className="text-sm text-muted-foreground" role="note">
+      This project doesn't have an active admin right now. If you're interested in picking up the torch,{' '}
+      {/* /chat is server-handled (specs/screens/chat.md): a full navigation. */}
+      <a href="/chat" className="text-primary underline hover:no-underline">
+        talk to the organizers
+      </a>
+      .
+    </p>
+  );
+}
+
+export function JoinBlock({ project, signedIn, onChanged, onApply }: JoinBlockProps) {
   const viewer = project.viewer;
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +80,17 @@ export function JoinBlock({ project, signedIn, onChanged }: JoinBlockProps) {
     <DropdownMenuItem onSelect={() => void run(() => api.projects.setMuted(project.slug, !viewer.muted))}>
       {viewer.muted ? 'Unmute emails' : 'Mute emails'}
     </DropdownMenuItem>
+  ) : null;
+
+  // Apply, the re-apply date, or the no-active-admin message, for a non-member.
+  const applyLine = !project.hasActiveAdmin ? (
+    <NoActiveAdmin />
+  ) : viewer?.reapplyAfter ? (
+    <p className="text-sm text-muted-foreground">You can apply again on {formatAbsoluteDate(viewer.reapplyAfter)}.</p>
+  ) : project.permissions.canApply ? (
+    <Button className="w-full" onClick={onApply}>
+      Apply to join
+    </Button>
   ) : null;
 
   if (!signedIn) {
@@ -125,6 +154,52 @@ export function JoinBlock({ project, signedIn, onChanged }: JoinBlockProps) {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        {applyLine}
+        {followingLine}
+        {errorLine}
+      </section>
+    );
+  }
+
+  if (viewer?.state === 'applicant' && viewer.application) {
+    const app = viewer.application;
+    return (
+      <section aria-label="Your application" className="space-y-2">
+        <div className="rounded-md border border-border p-3 space-y-2">
+          <p className="text-sm">
+            Application sent ✓{' '}
+            <span className="text-muted-foreground">
+              <time dateTime={app.submittedAt} title={formatAbsoluteDate(app.submittedAt)}>
+                {formatRelativeTime(app.submittedAt)}
+              </time>
+            </span>
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setViewOpen((v) => !v)} aria-expanded={viewOpen}>
+              View
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                if (!window.confirm('Close your application? You will keep following the project.')) return;
+                void run(() => api.projects.closeMyApplication(project.slug));
+              }}
+            >
+              Close my application
+            </Button>
+          </div>
+          {viewOpen && (
+            <div className="text-sm space-y-1 border-t border-border pt-2">
+              <p>
+                <span className="font-medium">Needs:</span>{' '}
+                {app.roles.length > 0 ? app.roles.map((r) => r.title).join(', ') : 'none picked'}
+              </p>
+              {app.offer && <p className="whitespace-pre-wrap break-words">{app.offer}</p>}
+            </div>
+          )}
+        </div>
         {followingLine}
         {errorLine}
       </section>
@@ -134,9 +209,10 @@ export function JoinBlock({ project, signedIn, onChanged }: JoinBlockProps) {
   if (viewer === null && project.permissions.canFollow) {
     return (
       <section aria-label="Join this project" className="space-y-2">
-        <Button className="w-full" disabled={busy} onClick={() => void run(() => api.projects.follow(project.slug))}>
+        <Button className="w-full" variant={applyLine ? 'outline' : 'default'} disabled={busy} onClick={() => void run(() => api.projects.follow(project.slug))}>
           {busy ? 'Following…' : 'Follow'}
         </Button>
+        {applyLine}
         {followingLine}
         {errorLine}
       </section>

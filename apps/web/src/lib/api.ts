@@ -150,12 +150,37 @@ export interface ProjectMembershipResponse {
 
 export type MembershipState = 'follower' | 'applicant' | 'member';
 
+/** specs/api/projects-applications.md → Application shape. */
+export interface ApplicationResponse {
+  readonly status: 'open' | 'accepted' | 'closed';
+  readonly roles: ReadonlyArray<{ readonly id: string; readonly title: string; readonly status: string }>;
+  readonly offer: string | null;
+  readonly submittedAt: string;
+  readonly visibleAt: string;
+  readonly decidedBy?: PersonAvatar | null;
+  readonly decidedAt: string | null;
+  readonly decidedVia: 'site' | 'agent' | null;
+  readonly closedBy: 'admin' | 'applicant' | 'site' | null;
+  readonly closedAt: string | null;
+}
+
+export interface ApplicationListItem {
+  readonly person: PersonAvatar;
+  readonly applicant: {
+    readonly accountCreatedAt: string;
+    readonly hasGitHubLink: boolean;
+    readonly memberOf: ReadonlyArray<{ readonly slug: string; readonly title: string }>;
+  };
+  readonly state: MembershipState;
+  readonly application: ApplicationResponse;
+}
+
 /** The caller's own record on a project (specs/api/projects.md → Project shape). */
 export interface ProjectViewer {
   readonly state: MembershipState;
   readonly isAdmin: boolean;
   readonly muted: boolean;
-  readonly application: unknown | null;
+  readonly application: ApplicationResponse | null;
   readonly reapplyAfter: string | null;
 }
 
@@ -206,6 +231,8 @@ export interface ProjectDetail {
     readonly buzz: number;
     readonly members: number;
     readonly followers: number;
+    /** null unless the caller is a project admin or staff. */
+    readonly openApplications: number | null;
   };
   readonly permissions: ProjectPermissions;
   readonly featured: boolean;
@@ -858,6 +885,7 @@ export interface MemberRow {
   readonly footprint: {
     readonly memberships: number;
     readonly follows: number;
+    readonly applications: number;
     readonly updates: number;
     readonly buzz: number;
     readonly blogPosts: number;
@@ -896,6 +924,7 @@ interface ProjectRef {
 export interface MemberFootprint {
   readonly memberships: Array<{ project: ProjectRef; role: string | null; isAdmin: boolean; via: string | null; joinedAt: string }>;
   readonly follows: Array<{ project: ProjectRef; followedAt: string }>;
+  readonly applications: Array<{ project: ProjectRef; status: string; submittedAt: string; closedBy: string | null }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
@@ -999,6 +1028,29 @@ export const api = {
       request(`/api/projects/${encodeURIComponent(slug)}/follow`, {
         method: 'PATCH',
         body: JSON.stringify({ muted }),
+      }),
+    apply: (slug: string, input: { roleIds: string[]; offer: string | null }): Promise<SuccessEnvelope<{ state: MembershipState; application: ApplicationResponse }>> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/applications`, { method: 'POST', body: JSON.stringify(input) }),
+    closeMyApplication: (slug: string): Promise<unknown> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/applications/mine/close`, { method: 'POST' }),
+    applications: (
+      slug: string,
+      params: { status?: string; page?: number; perPage?: number } = {},
+    ): Promise<PaginatedEnvelope<ApplicationListItem> & { metadata: { counts: Record<'open' | 'accepted' | 'closed', number> } }> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/applications${buildQuery(params)}`),
+    acceptApplication: (
+      slug: string,
+      personSlug: string,
+      input: { role?: string | null; fillRoleIds?: string[]; isAdmin?: boolean },
+    ): Promise<SuccessEnvelope<ProjectMembershipResponse>> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/applications/${encodeURIComponent(personSlug)}/accept`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    closeApplication: (slug: string, personSlug: string, input: { note?: string | null }): Promise<unknown> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/applications/${encodeURIComponent(personSlug)}/close`, {
+        method: 'POST',
+        body: JSON.stringify(input),
       }),
     leave: (slug: string, input: LeaveProjectInput = {}): Promise<unknown> =>
       request(`/api/projects/${encodeURIComponent(slug)}/members/leave`, {

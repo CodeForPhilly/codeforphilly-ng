@@ -333,6 +333,7 @@ function MemberRowView({
     fp.buzz ? `${fp.buzz} buzz` : null,
     fp.blogPosts ? `${fp.blogPosts} post${fp.blogPosts === 1 ? '' : 's'}` : null,
     fp.helpWantedInterest ? `${fp.helpWantedInterest} help-wanted` : null,
+    fp.applications ? `${fp.applications} application${fp.applications === 1 ? '' : 's'}` : null,
     fp.follows ? `${fp.follows} follow${fp.follows === 1 ? '' : 's'}` : null,
     fp.rsvps ? `${fp.rsvps} RSVP${fp.rsvps === 1 ? '' : 's'}` : null,
     `${fp.tags} tag${fp.tags === 1 ? '' : 's'}`,
@@ -458,6 +459,15 @@ function MemberDetailView({ slug }: { slug: string }) {
             <li key={`${m.project.slug}-${m.joinedAt}`}>
               <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role ?? 'member'}
               {m.isAdmin ? ', admin' : ''}, joined {formatAbsoluteDate(m.joinedAt)}
+            </li>
+          )),
+        )}
+        {section(
+          'Applications',
+          (footprint.applications ?? []).map((a) => (
+            <li key={a.project.slug}>
+              <Link to={`/projects/${a.project.slug}`} className="hover:underline">{a.project.title}</Link> — {a.status}
+              {a.closedBy ? ` (closed by ${a.closedBy})` : ''}, applied {formatAbsoluteDate(a.submittedAt)}
             </li>
           )),
         )}

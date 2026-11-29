@@ -32,6 +32,7 @@ import { ManageMembersModal } from '@/components/modals/ManageMembersModal';
 import { ExpressInterestModal } from '@/components/modals/ExpressInterestModal';
 import { FillRoleModal } from '@/components/modals/FillRoleModal';
 import { JoinBlock } from '@/components/project/JoinBlock';
+import { ApplyDialog } from '@/components/project/ApplyDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError, type HelpWantedRoleResponse } from '@/lib/api';
 import { formatRelativeTime, formatAbsoluteDate } from '@/lib/time';
@@ -90,6 +91,9 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
   const [memberBusy, setMemberBusy] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // The apply form, and the need it opens with (from a need card's Apply).
+  const [apply, setApply] = useState<{ open: boolean; roleId: string | null; key: number }>({ open: false, roleId: null, key: 0 });
+  const openApply = (roleId: string | null = null) => setApply((a) => ({ open: true, roleId, key: a.key + 1 }));
 
   // Allow ?openModal=help-wanted (from /help-wanted "Post a role" picker).
   // Use the state-sync pattern so we don't trigger a cascading re-render.
@@ -226,6 +230,13 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
             {perms.canEdit && (
               <Button asChild variant="outline">
                 <Link to={`/projects/${slug}/edit`}>Edit Project</Link>
+              </Button>
+            )}
+            {perms.canReviewApplications && (
+              <Button asChild variant="outline">
+                <Link to={`/projects/${slug}/applications`}>
+                  Applications{project.counts.openApplications ? ` (${project.counts.openApplications})` : ''}
+                </Link>
               </Button>
             )}
             {(perms.canManageMembers ||
@@ -415,7 +426,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
 
         {/* Sidebar */}
         <aside className="space-y-6">
-          <JoinBlock project={project} signedIn={isSignedIn} onChanged={() => projectQ.refetch()} />
+          <JoinBlock project={project} signedIn={isSignedIn} onChanged={() => projectQ.refetch()} onApply={() => openApply()} />
 
           {/* Project info */}
           <section>
@@ -632,6 +643,14 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
         open={addMemberOpen}
         onOpenChange={setAddMemberOpen}
         projectSlug={slug}
+      />
+      <ApplyDialog
+        key={apply.key}
+        project={project}
+        open={apply.open}
+        onOpenChange={(open) => setApply((a) => ({ ...a, open }))}
+        preselectedRoleId={apply.roleId}
+        onApplied={() => projectQ.refetch()}
       />
       <ManageMembersModal
         open={manageMembersOpen}
