@@ -99,6 +99,8 @@ export interface EarlierPurgeView {
 export interface FootprintCounts {
   /** Records in state `member`. */
   readonly memberships: number;
+  /** Records holding an application, in any status. */
+  readonly applications: number;
   /** Records in state `follower`; never counted toward `has-footprint`. */
   readonly follows: number;
   readonly updates: number;
@@ -166,6 +168,12 @@ export interface MemberFootprint {
     isAdmin: boolean;
     via: string | null;
     joinedAt: string;
+  }>;
+  readonly applications: Array<{
+    project: ProjectRef;
+    status: string;
+    submittedAt: string;
+    closedBy: string | null;
   }>;
   readonly follows: Array<{ project: ProjectRef; followedAt: string }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
@@ -282,7 +290,9 @@ export function computeSignals(input: {
   if (input.slugPurgedBefore) negative('slug-purged-before');
   if (input.lastSlackSsoAt) signals.push('slack-sso');
   const fp = input.footprint;
-  if (fp.memberships + fp.updates + fp.buzz + fp.blogPosts + fp.helpWantedInterest > 0) signals.push('has-footprint');
+  if (fp.memberships + fp.applications + fp.updates + fp.buzz + fp.blogPosts + fp.helpWantedInterest > 0) {
+    signals.push('has-footprint');
+  }
   return { signals, attention };
 }
 
@@ -569,6 +579,7 @@ export class ModerationService {
     const records = membershipsOfPerson(this.#state, p.slug);
     const footprint: FootprintCounts = {
       memberships: records.filter((m) => m.state === 'member').length,
+      applications: records.filter((m) => m.application).length,
       follows: records.filter((m) => m.state === 'follower').length,
       updates: authored.updates.get(p.id) ?? 0,
       buzz: authored.buzz.get(p.id) ?? 0,
@@ -636,6 +647,15 @@ export class ModerationService {
           : [];
       });
 
+    const applications = records
+      .filter((m) => m.application)
+      .flatMap((m) => {
+        const project = projectRef(m.projectSlug);
+        const a = m.application!;
+        return project ? [{ project, status: a.status, submittedAt: a.submittedAt, closedBy: a.closedBy ?? null }] : [];
+      })
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+
     const follows = records
       .filter((m) => m.state === 'follower')
       .flatMap((m) => {
@@ -693,7 +713,7 @@ export class ModerationService {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-    return { memberships, follows, updates, buzz, blogPosts, helpWantedInterest, tags, rsvps };
+    return { memberships, applications, follows, updates, buzz, blogPosts, helpWantedInterest, tags, rsvps };
   }
 
   #voteView(rec: PersonEvaluation): VoteView {
