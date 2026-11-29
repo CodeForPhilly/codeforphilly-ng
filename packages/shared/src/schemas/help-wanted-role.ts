@@ -15,7 +15,10 @@ export const HelpWantedRoleSchema = z.object({
   description: z.string().min(1),
   commitmentHoursPerWeek: z.number().int().min(0).nullable().optional(),
   status: z.enum(['open', 'filled', 'closed']).default('open'),
-  filledById: z.string().uuid().nullable().optional(),
+  /** Members who filled it; may be set while `open` (a need several people fill). Never adds anyone to the project. */
+  filledByIds: z.array(z.string().uuid()).default([]),
+  /** HTTPS link to task-level detail (issues, a board) where the work lives. */
+  detailsUrl: z.string().url().startsWith('https://').nullable().optional(),
   filledAt: z.string().datetime({ offset: true }).nullable().optional(),
   closedAt: z.string().datetime({ offset: true }).nullable().optional(),
   createdAt: z.string().datetime({ offset: true }),

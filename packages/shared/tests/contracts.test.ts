@@ -54,7 +54,6 @@ describe('SHEET_REFERENCES', () => {
       'project-updates.projectSlug → projects.slug',
       'project-buzz.projectSlug → projects.slug',
       'help-wanted-roles.projectSlug → projects.slug',
-      'help-wanted-interest.personSlug → people.slug',
       'event-rsvps.eventSlug → events.slug',
       'event-rsvps.personSlug → people.slug',
       'person-evaluations.personSlug → people.slug',

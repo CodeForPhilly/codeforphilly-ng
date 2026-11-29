@@ -38,8 +38,6 @@ export type { TagAssignment } from './tag-assignment.js';
 export { HelpWantedRoleSchema } from './help-wanted-role.js';
 export type { HelpWantedRole } from './help-wanted-role.js';
 
-export { HelpWantedInterestExpressionSchema } from './help-wanted-interest.js';
-export type { HelpWantedInterestExpression } from './help-wanted-interest.js';
 
 export { EventSchema, EventAgendaItemSchema, EVENT_STATUSES } from './event.js';
 export type { Event, EventAgendaItem, EventStatus } from './event.js';

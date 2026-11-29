@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BlogPostSchema,
-  HelpWantedInterestExpressionSchema,
   HelpWantedRoleSchema,
   LegacyPasswordCredentialSchema,
   PersonSchema,
@@ -379,6 +378,14 @@ describe('HelpWantedRoleSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('fills by several members and takes an https details link', () => {
+    const base = { id: uuid, projectSlug: 'transit-app', postedById: uuid2, title: 'Dev', description: 'D', createdAt: now, updatedAt: now };
+    const r = HelpWantedRoleSchema.parse({ ...base, status: 'open', filledByIds: [uuid, uuid2], detailsUrl: 'https://example.org/issues' });
+    expect(r.filledByIds).toEqual([uuid, uuid2]);
+    expect(HelpWantedRoleSchema.parse(base).filledByIds).toEqual([]);
+    expect(HelpWantedRoleSchema.safeParse({ ...base, detailsUrl: 'http://example.org' }).success).toBe(false);
+  });
+
   it('rejects title exceeding 120 chars', () => {
     const result = HelpWantedRoleSchema.safeParse({
       id: uuid,
@@ -389,29 +396,6 @@ describe('HelpWantedRoleSchema', () => {
       status: 'open',
       createdAt: now,
       updatedAt: now,
-    });
-    expect(result.success).toBe(false);
-  });
-});
-
-describe('HelpWantedInterestExpressionSchema', () => {
-  it('accepts a valid interest expression', () => {
-    const result = HelpWantedInterestExpressionSchema.safeParse({
-      id: uuid,
-      roleId: uuid,
-      personSlug: 'janedoe',
-      createdAt: now,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects message exceeding 2000 chars', () => {
-    const result = HelpWantedInterestExpressionSchema.safeParse({
-      id: uuid,
-      roleId: uuid,
-      personSlug: 'janedoe',
-      message: 'x'.repeat(2001),
-      createdAt: now,
     });
     expect(result.success).toBe(false);
   });
