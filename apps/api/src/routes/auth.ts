@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errors as JoseErrors } from 'jose';
 import { ok } from '../lib/response.js';
+import { slackStatus } from '../services/slack-link.js';
 import { UnauthenticatedError, ConflictError, ApiNotFoundError } from '../lib/errors.js';
 import { REFRESH_TTL_SECONDS, verifyRefresh, issueSession } from '../auth/jwt.js';
 import {
@@ -300,6 +301,9 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         // Undefined when the session predates the loginMethod claim or when
         // anonymous. Returned as null for the SPA to treat uniformly.
         lastLoginMethod: session.loginMethod ?? null,
+        // Whether the person has a verified Slack link, never its user id
+        // (specs/api/slack-link.md).
+        slack: person ? slackStatus(await fastify.store.private.getProfile(person.id)) : null,
       });
     },
   );

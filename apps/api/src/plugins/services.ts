@@ -43,6 +43,7 @@ import { ServerClient } from 'postmark';
 import { FollowerMailer } from '../services/follower-mail.js';
 import { ProjectApplicationService } from '../services/project-application.js';
 import { ApplicationNotices } from '../services/application-notices.js';
+import { SlackLinkService } from '../services/slack-link.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -74,6 +75,7 @@ declare module 'fastify' {
       agents: AgentService;
       agentPurge: AgentPurgeService;
       spamPurges: SpamPurgeLogService;
+      slackLinks: SlackLinkService;
     };
     /** Shared in-memory state — write routes call StateApply.apply against this. */
     inMemoryState: InMemoryState;
@@ -197,6 +199,10 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
     spamPurges: new SpamPurgeLogService(state, {
       webUrl: dataRepoWebUrl(fastify.config.CFP_DATA_REMOTE),
       branch: fastify.config.CFP_DATA_BRANCH ?? 'published',
+    }),
+    slackLinks: new SlackLinkService(state, fastify.store.private, {
+      teamId: fastify.config.SLACK_TEAM_ID,
+      botDmUrl: fastify.config.SLACK_OPS_BOT_DM_URL,
     }),
   });
 }

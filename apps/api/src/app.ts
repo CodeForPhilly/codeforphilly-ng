@@ -68,6 +68,7 @@ import { attachmentRoutes } from './routes/attachments.js';
 import { chatRoutes } from './routes/chat.js';
 import { moderationRoutes } from './routes/moderation.js';
 import { agentRoutes } from './routes/agents.js';
+import { slackLinkRoutes } from './routes/slack-link.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { samlRoutes } from './routes/saml.js';
 import { internalRoutes } from './routes/internal.js';
@@ -223,6 +224,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await fastify.register(chatRoutes);
   await fastify.register(moderationRoutes);
   await fastify.register(agentRoutes);
+  await fastify.register(slackLinkRoutes);
   await fastify.register(webhookRoutes);
   await fastify.register(samlRoutes);
   await fastify.register(internalRoutes);

@@ -5,10 +5,10 @@
  * Anyone who doesn't qualify gets `404 not_found`, like the rest of
  * `/api/admin`: the endpoints' existence is not a signal.
  */
-import type { AgentScope } from '@cfp/shared/schemas';
+import { AGENT_SCOPE_REQUIRES, type AgentScope } from '@cfp/shared/schemas';
 import type { FastifyRequest } from 'fastify';
 
-import { ApiNotFoundError } from '../lib/errors.js';
+import { ApiNotFoundError, UnauthenticatedError } from '../lib/errors.js';
 import { agentSessionContext, type AgentPrincipal } from './agent-grant.js';
 import type { SessionContext } from './middleware.js';
 
@@ -56,4 +56,24 @@ export function administratorCaller(request: FastifyRequest): SessionContext {
     return request.session;
   }
   throw new ApiNotFoundError('Not found');
+}
+
+/**
+ * The agent on an `/api/agent/*` route: a grant carrying `scope` and every
+ * companion that scope requires (specs/api/agents.md → Grants). A grant
+ * minted before a companion rule, or a record written by hand, that lacks
+ * one is refused here too: the check fails closed at use, not only at mint.
+ * Anyone else, signed-in people and staff included, is anonymous to these
+ * routes → `401`.
+ */
+export function agentScopeCaller(
+  request: FastifyRequest,
+  scope: AgentScope,
+): Extract<ModerationCaller, { kind: 'agent' }> {
+  const agent = request.agent;
+  const needed = [scope, ...(AGENT_SCOPE_REQUIRES[scope] ?? [])];
+  if (agent && needed.every((s) => agent.scopes.has(s))) {
+    return { kind: 'agent', session: agentSessionContext(agent), agent };
+  }
+  throw new UnauthenticatedError('An agent grant with this scope is required');
 }
