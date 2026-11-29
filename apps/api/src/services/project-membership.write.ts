@@ -214,9 +214,12 @@ export class ProjectMembershipWriteService {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     requireAuth('project-admin | staff', { session, project, memberships });
 
-    const person = this.#personOrThrow(personSlug);
+    // The one act allowed on a deactivated person: an admin removing their
+    // member record (projects-members.md).
+    const person = this.#personOrThrow(personSlug, { allowDeactivated: true });
     const existing = membershipOf(this.#state, project.slug, person.slug);
     if (!existing) throw new ApiNotFoundError(`${person.slug} has no record on this project`);
+    if (person.deletedAt && existing.state !== 'member') throw new ApiNotFoundError(`Person '${personSlug}' not found`);
     if (existing.state !== 'member') {
       // Followers and applicants are not admins' to manage.
       throw new ConflictError(`${person.slug} is not a member of this project`, 'not_a_member');
@@ -345,10 +348,10 @@ export class ProjectMembershipWriteService {
   }
 
   /** The subject person; a deactivated person is absent to every members endpoint. */
-  #personOrThrow(slug: string): Person {
+  #personOrThrow(slug: string, opts: { allowDeactivated?: boolean } = {}): Person {
     const id = this.#state.personIdBySlug.get(slug);
     const p = id ? this.#state.people.get(id) : undefined;
-    if (!p || p.deletedAt) throw new ApiNotFoundError(`Person '${slug}' not found`);
+    if (!p || (p.deletedAt && !opts.allowDeactivated)) throw new ApiNotFoundError(`Person '${slug}' not found`);
     return p;
   }
 }

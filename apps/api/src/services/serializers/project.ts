@@ -132,7 +132,17 @@ export function serializeProjectMembership(
   return {
     id: m.id,
     projectSlug: m.projectSlug,
-    person: serializePersonAvatar(person) ?? { slug: null, fullName: 'Unknown', avatarUrl: null },
+    // Not the "Deactivated user" placeholder: a membership is not content. Only
+    // project admins and staff are ever served a deactivated member's row,
+    // and they see who it is (project-membership.md → Spam and deactivated accounts).
+    person: person?.deletedAt
+      ? {
+          slug: person.slug,
+          fullName: person.fullName,
+          avatarUrl: person.avatarKey ? `/api/attachments/${person.avatarKey}` : null,
+          deactivated: true,
+        }
+      : (serializePersonAvatar(person) ?? { slug: null, fullName: 'Unknown', avatarUrl: null }),
     role: m.role ?? null,
     isAdmin: m.isAdmin === true,
     via: opts.showVia ? (m.via ?? null) : null,
@@ -262,7 +272,8 @@ export function serializeProjectDetail(
     counts: {
       updates: opts.updateCount,
       buzz: opts.buzzCount,
-      members: opts.memberships.length,
+      // Active members only, whoever is asking.
+      members: opts.memberships.filter((m) => !opts.memberPeople.get(m.personSlug)?.deletedAt).length,
       followers: opts.followerCount,
       openApplications: opts.openApplications,
     },

@@ -270,8 +270,8 @@ export class ProjectService {
     if (project.deletedAt && !isStaff) return null;
 
     const allRecords = this.#getMembershipsForProject(project.slug);
-    const memberships = allRecords.filter((m) => m.state === 'member');
-    const memberPeople = this.#getPeopleForMemberships(memberships);
+    const allMembers = allRecords.filter((m) => m.state === 'member');
+    const memberPeople = this.#getPeopleForMemberships(allMembers);
     const activeAdmin = this.#privateStore
       ? await hasActiveAdmin(this.#state, this.#privateStore, project.slug)
       : false;
@@ -292,6 +292,10 @@ export class ProjectService {
       callerIsAgent: caller ? isAgentAccount(this.#state, caller.slug) : false,
       reapplyWaitRunning: wait !== null,
     });
+    // A deactivated member is not shown to the public; admins and staff see the row.
+    const memberships = permissions.canManageMembers
+      ? allMembers
+      : allMembers.filter((m) => !memberPeople.get(m.personSlug)?.deletedAt);
     const viewer: ProjectViewer | null = own
       ? {
           state: own.state,
@@ -344,8 +348,10 @@ export class ProjectService {
   }
 
   #serializeListItem(project: Project): ProjectListItem {
-    const memberships = membersOfProject(this.#state, project.slug);
-    const memberPeople = this.#getPeopleForMemberships(memberships);
+    const all = membersOfProject(this.#state, project.slug);
+    const memberPeople = this.#getPeopleForMemberships(all);
+    // Lists are public: a deactivated member is left out of members, admins and memberCount.
+    const memberships = all.filter((m) => !memberPeople.get(m.personSlug)?.deletedAt);
 
     const openHelpWantedCount = [...(this.#state.helpWantedByProject.get(project.slug) ?? [])]
       .filter((rId) => this.#state.helpWantedRoles.get(rId)?.status === 'open').length;
