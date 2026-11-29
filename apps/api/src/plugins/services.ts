@@ -44,6 +44,7 @@ import { FollowerMailer } from '../services/follower-mail.js';
 import { ProjectApplicationService } from '../services/project-application.js';
 import { ApplicationNotices } from '../services/application-notices.js';
 import { SlackLinkService } from '../services/slack-link.js';
+import { AgentFeedService } from '../services/agent-feed.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -76,6 +77,7 @@ declare module 'fastify' {
       agentPurge: AgentPurgeService;
       spamPurges: SpamPurgeLogService;
       slackLinks: SlackLinkService;
+      agentFeed: AgentFeedService;
     };
     /** Shared in-memory state — write routes call StateApply.apply against this. */
     inMemoryState: InMemoryState;
@@ -204,6 +206,7 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
       teamId: fastify.config.SLACK_TEAM_ID,
       botDmUrl: fastify.config.SLACK_OPS_BOT_DM_URL,
     }),
+    agentFeed: new AgentFeedService(state, fastify.store.private, { teamId: fastify.config.SLACK_TEAM_ID }),
   });
 }
 

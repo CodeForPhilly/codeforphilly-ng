@@ -195,7 +195,10 @@ export class ApplicationSweepService {
       else if (!app.remindedAt && t >= visibleAt + REMINDER_AFTER_MS) due.push({ m, reminder: true });
     }
     if (due.length > 0) {
-      const at = now.toISOString();
+      // Taken now, not at the start of the run: the closes and their emails
+      // above may have taken a while, and the agent feed orders events by
+      // these stamps (agent-applications.md → GET /api/agent/events).
+      const at = new Date(Math.max(now.getTime(), Date.now())).toISOString();
       const marked = due.map(({ m, reminder }) => ({
         reminder,
         m: { ...m, application: { ...m.application!, ...(reminder ? { remindedAt: at } : { notifiedAt: at }) } },
