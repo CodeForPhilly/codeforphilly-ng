@@ -8,6 +8,9 @@
  *                                                    (project-admin | staff; self for own role)
  *  - DELETE /api/projects/:slug/members/:personSlug  remove    (project-admin | staff)
  *  - POST   /api/projects/:slug/members/leave        leave     (user, self)
+ *  - POST   /api/projects/:slug/follow               follow    (user)
+ *  - DELETE /api/projects/:slug/follow               unfollow  (user, self; followers only)
+ *  - PATCH  /api/projects/:slug/follow               update    (user, self; `muted` only)
  *
  * Every transition is one write and one commit; the route names it in the
  * `Action` trailer. A change that takes the last active admin out needs
@@ -255,6 +258,77 @@ export class ProjectMembershipWriteService {
     const follower = asFollower(existing, nowIso());
     await tx.public['project-memberships'].upsert(follower);
     return { membership: follower, stateApply: new StateApply().upsertMembership(follower) };
+  }
+
+  /**
+   * The caller's record on a project, for the follow no-op: following is
+   * inherent in every state, so a caller with any record gets it back
+   * unchanged, with no write and no commit.
+   */
+  ownRecord(projectSlug: string, session: SessionContext): ProjectMembership | undefined {
+    requireAuth('user', { session });
+    const { project } = this.#projectOrThrow(projectSlug);
+    refuseAgent(this.#state, session.person!);
+    return membershipOf(this.#state, project.slug, session.person!.slug);
+  }
+
+  /** follow — none → follower. One click, no approval. */
+  async follow(tx: DualStoreTx, projectSlug: string, session: SessionContext): Promise<MembershipResult> {
+    requireAuth('user', { session });
+    const { project } = this.#projectOrThrow(projectSlug);
+    const person = session.person!;
+    refuseAgent(this.#state, person);
+    if (membershipOf(this.#state, project.slug, person.slug)) {
+      throw new ConflictError('You already have a record on this project', 'already_following');
+    }
+    const now = nowIso();
+    const membership = ProjectMembershipSchema.parse({
+      id: uuidv7(),
+      projectSlug: project.slug,
+      personSlug: person.slug,
+      state: 'follower',
+      isAdmin: false,
+      muted: false,
+      followedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.public['project-memberships'].upsert(membership);
+    return { membership, stateApply: new StateApply().upsertMembership(membership) };
+  }
+
+  /** unfollow — follower → none. Applicants close their application first; members leave first. */
+  async unfollow(tx: DualStoreTx, projectSlug: string, session: SessionContext): Promise<{ stateApply: StateApply }> {
+    requireAuth('user', { session });
+    const { project } = this.#projectOrThrow(projectSlug);
+    const existing = membershipOf(this.#state, project.slug, session.person!.slug);
+    if (!existing) throw new ApiNotFoundError('You are not following this project');
+    if (existing.state !== 'follower') {
+      throw new ConflictError(
+        existing.state === 'applicant'
+          ? 'Close your application before you stop following'
+          : 'Leave the project before you stop following',
+        'not_a_follower',
+      );
+    }
+    await tx.public['project-memberships'].delete(existing);
+    return { stateApply: new StateApply().removeMembership(existing) };
+  }
+
+  /** Mute or unmute the project's follower email, in any state. Changes only `muted`. */
+  async setMuted(
+    tx: DualStoreTx,
+    projectSlug: string,
+    muted: boolean,
+    session: SessionContext,
+  ): Promise<MembershipResult> {
+    requireAuth('user', { session });
+    const { project } = this.#projectOrThrow(projectSlug);
+    const existing = membershipOf(this.#state, project.slug, session.person!.slug);
+    if (!existing) throw new ApiNotFoundError('You are not following this project');
+    const updated = ProjectMembershipSchema.parse({ ...existing, muted, updatedAt: nowIso() });
+    await tx.public['project-memberships'].upsert(updated);
+    return { membership: updated, stateApply: new StateApply().upsertMembership(updated) };
   }
 
   // ---------------------------------------------------------------------------

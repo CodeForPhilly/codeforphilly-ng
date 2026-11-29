@@ -5,7 +5,7 @@ import type { HelpWantedRole, Person, Project, ProjectMembership, Tag } from '@c
 import type { InMemoryState } from '../store/memory/state.js';
 import type { FtsEngine } from '../store/fts.js';
 import type { PrivateStore } from '../store/private/interface.js';
-import { hasActiveAdmin, isProjectAdmin, membersOfProject, membershipOf } from './memberships.js';
+import { followerCount, hasActiveAdmin, isProjectAdmin, membersOfProject, membershipOf } from './memberships.js';
 import { computeProjectFacets, type ProjectFacets } from '../store/memory/facets.js';
 import type { CallerSession } from './permissions.js';
 import { computeProjectPermissions } from './permissions.js';
@@ -292,6 +292,7 @@ export class ProjectService {
       memberships,
       memberPeople,
       showVia: permissions.canManageMembers,
+      followerCount: followerCount(this.#state, project.slug),
       hasActiveAdmin: activeAdmin,
       viewer,
       openHelpWantedRoles,

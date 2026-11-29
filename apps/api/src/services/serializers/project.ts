@@ -73,6 +73,8 @@ export interface ProjectDetail {
   readonly stage: string;
   readonly stageProgress: number;
   readonly memberships: ProjectMembershipResponse[];
+  /** Records in state follower or applicant, deactivated people left out. No names. */
+  readonly followerCount: number;
   readonly hasActiveAdmin: boolean;
   readonly viewer: ProjectViewer | null;
   readonly openHelpWantedRoles: HelpWantedRoleSummary[];
@@ -86,6 +88,7 @@ export interface ProjectDetail {
     readonly updates: number;
     readonly buzz: number;
     readonly members: number;
+    readonly followers: number;
   };
   readonly permissions: ProjectPermissions;
   readonly featured: boolean;
@@ -202,6 +205,7 @@ export function serializeProjectDetail(
     memberPeople: Map<string, Person>;
     /** Show each member's `via` (project admins and staff). */
     showVia: boolean;
+    followerCount: number;
     hasActiveAdmin: boolean;
     viewer: ProjectViewer | null;
     openHelpWantedRoles: HelpWantedRole[];
@@ -242,6 +246,7 @@ export function serializeProjectDetail(
     stage: project.stage,
     stageProgress: stageProgress(project.stage),
     memberships,
+    followerCount: opts.followerCount,
     hasActiveAdmin: opts.hasActiveAdmin,
     viewer: opts.viewer,
     openHelpWantedRoles,
@@ -255,6 +260,7 @@ export function serializeProjectDetail(
       updates: opts.updateCount,
       buzz: opts.buzzCount,
       members: opts.memberships.length,
+      followers: opts.followerCount,
     },
     permissions: opts.permissions,
     featured: project.featured,

@@ -5,11 +5,14 @@
  *   DELETE /api/projects/:slug/members/:personSlug
  *   POST   /api/projects/:slug/members/leave
  *   POST   /api/projects/:slug/members/join      (410: removed)
+ *   POST   /api/projects/:slug/follow
+ *   DELETE /api/projects/:slug/follow
+ *   PATCH  /api/projects/:slug/follow
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ProjectMembership } from '@cfp/shared/schemas';
 import { ok } from '../lib/response.js';
-import { GoneError } from '../lib/errors.js';
+import { ApiValidationError, GoneError } from '../lib/errors.js';
 import { buildTransactionOptions } from '../store/commit-meta.js';
 import { personBySlug } from '../store/memory/state.js';
 import { serializeProjectMembership } from '../services/serializers/project.js';
@@ -197,5 +200,75 @@ export async function projectMembershipRoutes(fastify: FastifyInstance): Promise
     const m = result.value.membership;
     if (!m) return reply.code(204).send();
     return ok({ state: m.state, muted: m.muted === true, followedAt: m.followedAt });
+  });
+
+  const followShape = (m: ProjectMembership) => ({ state: m.state, muted: m.muted === true, followedAt: m.followedAt });
+  const PROJECT_PARAMS = { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] } as const;
+
+  // POST /api/projects/:slug/follow — follow; any existing record is a 200 no-op
+  fastify.post('/api/projects/:slug/follow', {
+    schema: { tags: ['project-memberships'], summary: 'Follow the project', params: PROJECT_PARAMS },
+  }, async (request, reply) => {
+    const { slug } = request.params as { slug: string };
+    const existing = fastify.services.projectMembershipsWrite.ownRecord(slug, request.session);
+    if (existing) return ok(followShape(existing));
+    const result = await fastify.store.transact(
+      buildTransactionOptions({
+        request,
+        action: 'project-membership.follow',
+        subjectType: 'project-membership',
+        subjectSlug: `${slug}/${request.session.person!.slug}`,
+        responseCode: 201,
+      }),
+      async (tx) => fastify.services.projectMembershipsWrite.follow(tx, slug, request.session),
+    );
+    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    reply.code(201);
+    return ok(followShape(result.value.membership));
+  });
+
+  // DELETE /api/projects/:slug/follow — unfollow (followers only)
+  fastify.delete('/api/projects/:slug/follow', {
+    schema: { tags: ['project-memberships'], summary: 'Stop following the project', params: PROJECT_PARAMS },
+  }, async (request, reply) => {
+    const { slug } = request.params as { slug: string };
+    const result = await fastify.store.transact(
+      buildTransactionOptions({
+        request,
+        action: 'project-membership.unfollow',
+        subjectType: 'project-membership',
+        subjectSlug: `${slug}/${request.session.person?.slug ?? 'anon'}`,
+        responseCode: 204,
+      }),
+      async (tx) => fastify.services.projectMembershipsWrite.unfollow(tx, slug, request.session),
+    );
+    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    return reply.code(204).send();
+  });
+
+  // PATCH /api/projects/:slug/follow — mute / unmute, in any state
+  fastify.patch('/api/projects/:slug/follow', {
+    schema: {
+      tags: ['project-memberships'],
+      summary: "Mute or unmute this project's follower email",
+      params: PROJECT_PARAMS,
+      body: { type: 'object', properties: { muted: { type: 'boolean' } } },
+    },
+  }, async (request) => {
+    const { slug } = request.params as { slug: string };
+    const { muted } = (request.body ?? {}) as { muted?: boolean };
+    if (typeof muted !== 'boolean') throw new ApiValidationError('muted (boolean) is required', { muted: 'required' });
+    const result = await fastify.store.transact(
+      buildTransactionOptions({
+        request,
+        action: 'project-membership.update',
+        subjectType: 'project-membership',
+        subjectSlug: `${slug}/${request.session.person?.slug ?? 'anon'}`,
+        responseCode: 200,
+      }),
+      async (tx) => fastify.services.projectMembershipsWrite.setMuted(tx, slug, muted, request.session),
+    );
+    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    return ok(followShape(result.value.membership));
   });
 }

@@ -57,6 +57,20 @@ export function isProjectMember(state: InMemoryState, projectSlug: string, perso
   return membershipOf(state, projectSlug, personSlug)?.state === 'member';
 }
 
+/**
+ * The project's follower count: records in state follower or applicant
+ * whose person is not deactivated (specs/api/projects.md → Project shape).
+ */
+export function followerCount(state: InMemoryState, projectSlug: string): number {
+  let n = 0;
+  for (const m of membershipsOfProject(state, projectSlug)) {
+    if (m.state === 'member') continue;
+    const p = personBySlug(state, m.personSlug);
+    if (p && !p.deletedAt) n += 1;
+  }
+  return n;
+}
+
 /** Admins of a project as people, deactivated ones included. */
 export function adminPeople(state: InMemoryState, projectSlug: string): Person[] {
   const out: Person[] = [];
