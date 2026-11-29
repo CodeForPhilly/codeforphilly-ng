@@ -73,7 +73,7 @@ Slugs **can** change. When they do:
 - The entity's attachments (avatar, featured image) move with the record, and any on-record attachment key (`avatarKey`, `featuredImageKey`) is rewritten to the new path. A rename changes the handle and nothing else about the entity.
 - **Every record that references the old slug is rewritten in the same commit**: its reference field takes the new slug, and since the slug is part of that record's path, the record moves too. The set of referencing sheets comes from the references the schemas declare ([data-model.md → References](../data-model.md)), not from a hand-kept list:
   - a project rename rewrites its `project-memberships`, `project-updates`, `project-buzz` and `help-wanted-roles`;
-  - a person rename rewrites their `project-memberships`, `help-wanted-interest`, `event-rsvps` and `person-evaluations`;
+  - a person rename rewrites their `project-memberships` (every state), `event-rsvps` and `person-evaluations`;
   - an event rename rewrites its `event-rsvps` (an event whose `startsAt` crosses a year boundary moves its RSVPs to the new `year` the same way).
 
   After a rename, no record anywhere holds the old slug as a reference.

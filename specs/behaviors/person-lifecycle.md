@@ -14,7 +14,8 @@ The privacy / self-removal path — members should be able to remove themselves;
 
 - **Who:** a person may deactivate/reactivate their OWN account; staff and administrators may deactivate/reactivate ANY account.
 - **Mechanism:** sets `person.deletedAt = now()` (reactivate clears it). The record and relationships stay intact.
-- **Visibility while deactivated:** excluded from public list endpoints; `GET /api/people/:slug` returns 404 for non-staff (staff may still fetch it, with `deletedAt` populated). Anywhere a deactivated person is referenced (project member grids, project-update/project-buzz authors, help-wanted "posted by", blog author) the serialized reference is a **"Deactivated user" placeholder** (no slug link, generic avatar) rather than the person — substitute, do not omit, so counts/history stay coherent.
+- **Visibility while deactivated:** excluded from public list endpoints; `GET /api/people/:slug` returns 404 for non-staff (staff may still fetch it, with `deletedAt` populated). Anywhere a deactivated person is referenced (project member grids, project-update/project-buzz authors, help-wanted "posted by", an application's "decided by", blog author) the serialized reference is a **"Deactivated user" placeholder** (no slug link, generic avatar) rather than the person — substitute, do not omit, so counts/history stay coherent.
+- **Their follows and applications go quiet.** A deactivated person's `project-memberships` records in state `follower` or `applicant` are left out of follower counts, admin views, notifications and the agent feed; a member's record still shows as the placeholder above. Nothing is rewritten, so reactivation restores them as they were ([project-membership.md → Spam and deactivated accounts](project-membership.md#spam-and-deactivated-accounts)).
 - **Login is NOT blocked** — a deactivated user can still authenticate and reactivate themselves. No session revocation.
 - **Surfaces:** self at `/account` ("Deactivate my account" / "Reactivate"); staff/admin via a person "Danger Zone"; and the **admin members screen**, where a `spam` vote deactivates the person in the same transaction that records the vote ([api/moderation.md](../api/moderation.md)).
 - **Deciding votes:** the human votes on a person, when there are any; otherwise the votes of agents that hold an active grant ([api/moderation.md → Agent votes](../api/moderation.md#agent-votes)). An agent vote stops deciding the moment any human votes on the person, and while its agent holds no active grant. Only votes on **this account** count: a vote older than the person's `createdAt`, or dated at or before the newest `spam-purges` record for the slug that names another person, was cast on an earlier account under the same slug and is ignored here and everywhere below ([api/moderation.md → Votes belong to one account](../api/moderation.md#votes-belong-to-one-account)).
@@ -25,12 +26,12 @@ The privacy / self-removal path — members should be able to remove themselves;
 The garbage-collection path for spam — the runtime sibling of the offline spam-prune (behaviors/spam-exclusion.md).
 
 - **Who:** administrators; the [scheduled spam purge](#scheduled-spam-purge); and, for a new member who posted spam only, an agent holding `moderation:purge` ([Agent purge](#agent-purge)). (The heading keeps its old name so links to it hold.)
-- **Mechanism:** one write-mutex transaction that hard-deletes: the `people` record; their `project-membership`; their `help-wanted-interest`; their `event-rsvps`; their person `tag-assignment`; AND their authored `project-update`, `project-buzz`, and `blog-post` records (unlike the prune which nulls authorId — purge DELETES the content, it's garbage). Their **private** data goes in the same transaction: private profile, legacy password credential, password-reset tokens, account-claim requests naming them, and their session metadata. A purged person leaves nothing behind in either store.
+- **Mechanism:** one write-mutex transaction that hard-deletes: the `people` record; their `project-memberships` in every state (follows and applications too); their `event-rsvps`; their person `tag-assignment`; AND their authored `project-update`, `project-buzz`, and `blog-post` records (unlike the prune which nulls authorId — purge DELETES the content, it's garbage). Their **private** data goes in the same transaction: private profile (with any Slack link), legacy password credential, password-reset tokens, account-claim requests naming them, and their session metadata. A purged person leaves nothing behind in either store.
 - **Projects only they touched go too.** In the same transaction, purge hard-deletes every project the person created that nobody else has touched — spam accounts create spam projects, and a project left behind with no members is a soft-deleted husk an admin can't clear. A project qualifies when both hold:
-  1. **Created by the person:** `createdById` is the person; for a project with no `createdById` (imported from laddr, or created before the field existed), the person is its `maintainerId`.
-  2. **No one else touched it:** every membership is the person's, every update was authored by them, every buzz posted by them, every help-wanted role posted by them with no interest from anyone else, and no RSVP from anyone else names the project.
+  1. **Created by the person:** `createdById` is the person; for a project with no `createdById` (imported from laddr, or created before the field existed), the person is one of its admins.
+  2. **No one else touched it:** every `member` record is the person's, every update was authored by them, every buzz posted by them, every help-wanted role posted by them, and no RSVP from anyone else names the project. Other people's follows and applications do not count as touching it: they are one-click acts that carry no work, and counting them would let anyone shield a spam project by following it.
 
-  A qualifying project is deleted with everything that hangs off it: the project record and its attachments, its memberships, updates, buzz, help-wanted roles and their interest, its tag-assignments, and RSVPs naming it (slug-history entries are left to expire). A project anyone else touched is left exactly as it is (the person's own records on it are removed as above).
+  A qualifying project is deleted with everything that hangs off it: the project record and its attachments, its memberships in every state, updates, buzz, help-wanted roles, its tag-assignments, and RSVPs naming it (slug-history entries are left to expire). A project anyone else touched is left exactly as it is (the person's own records on it are removed as above).
   Attachments (avatars, buzz images) go with the records they hang off.
 - **Atomic + git-revertable** (one commit).
 - **Surface:** person "Danger Zone" (admin only), behind a confirm dialog.
@@ -49,14 +50,14 @@ project, update, buzz item or help-wanted role — without the three-day wait
 - **Narrower than an administrator's purge by precondition, not by a smaller
   cascade.** The API refuses unless the member joined in the last 7 days, is a
   signed-up `user` with no human vote, no standing `legit` vote and no Slack
-  sign-in, created no project anyone else touched and maintains no project with
-  other members; the agent cites 1–5 records the member authored, which the API
+  sign-in, created no project anyone else touched and is an admin of no project with
+  other members, and holds no membership an admin chose (`via` `added` or
+  `application`) on a project with other members; the agent cites 1–5 records the member authored, which the API
   checks exist, are theirs and go with the purge; at most 5 a day per agent.
   Within those fences the cascade is the one above, so nothing an agent purge
   reaches belongs to anyone else, and the spam it cites is removed with the
-  account. A plain membership on someone else's project does not block (a
-  self-service join is no one else's judgment); the membership goes and the
-  project stays.
+  account. Following or applying to someone else's project does not block (no one
+  else's judgment is in it); those records go and the project stays.
 - **One commit per purge**, authored by the agent, with the reason in the body
   and `Evidence:` trailers; a `spam-purges` record (`by = "agent-<slug>"`) and
   the agent's `spam` vote record are written in the same commit.

@@ -57,6 +57,9 @@ by GitHub sign-in:
   itself does), and an agent is created with its first grant, so an agent
   whose every grant has been revoked or has expired is still an agent account,
   under every rule below.
+- It never follows, applies to, or joins a project, and is never a project
+  admin (`422`, `error.code = "agent_account"`); it acts on applications only
+  through its scopes.
 - It can never be raised to staff: `POST /api/people/:slug/account-level`
   refuses (`409 conflict`, `error.code = "agent_account"`) for a person with
   any grant on record. Agents are never staff, so an agent's vote and a human's
