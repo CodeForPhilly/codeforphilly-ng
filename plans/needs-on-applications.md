@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 depends: [membership-applications]
 specs:
   - specs/behaviors/help-wanted-roles.md
