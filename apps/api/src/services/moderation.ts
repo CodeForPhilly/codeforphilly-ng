@@ -99,6 +99,8 @@ export interface EarlierPurgeView {
 export interface FootprintCounts {
   /** Records in state `member`. */
   readonly memberships: number;
+  /** Records in state `follower`; never counted toward `has-footprint`. */
+  readonly follows: number;
   readonly updates: number;
   readonly buzz: number;
   readonly blogPosts: number;
@@ -165,6 +167,7 @@ export interface MemberFootprint {
     via: string | null;
     joinedAt: string;
   }>;
+  readonly follows: Array<{ project: ProjectRef; followedAt: string }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
@@ -563,8 +566,10 @@ export class ModerationService {
     const emailBounce = profile?.emailBounce
       ? { type: profile.emailBounce.type, bouncedAt: profile.emailBounce.bouncedAt }
       : null;
+    const records = membershipsOfPerson(this.#state, p.slug);
     const footprint: FootprintCounts = {
-      memberships: membershipsOfPerson(this.#state, p.slug).filter((m) => m.state === 'member').length,
+      memberships: records.filter((m) => m.state === 'member').length,
+      follows: records.filter((m) => m.state === 'follower').length,
       updates: authored.updates.get(p.id) ?? 0,
       buzz: authored.buzz.get(p.id) ?? 0,
       blogPosts: authored.blogPosts.get(p.id) ?? 0,
@@ -631,6 +636,14 @@ export class ModerationService {
           : [];
       });
 
+    const follows = records
+      .filter((m) => m.state === 'follower')
+      .flatMap((m) => {
+        const project = projectRef(m.projectSlug);
+        return project ? [{ project, followedAt: m.followedAt }] : [];
+      })
+      .sort((a, b) => b.followedAt.localeCompare(a.followedAt));
+
     const updates = [...s.projectUpdates.values()]
       .filter((u) => u.authorId === id)
       .flatMap((u) => {
@@ -680,7 +693,7 @@ export class ModerationService {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-    return { memberships, updates, buzz, blogPosts, helpWantedInterest, tags, rsvps };
+    return { memberships, follows, updates, buzz, blogPosts, helpWantedInterest, tags, rsvps };
   }
 
   #voteView(rec: PersonEvaluation): VoteView {
