@@ -45,6 +45,7 @@ import { ProjectApplicationService } from '../services/project-application.js';
 import { ApplicationNotices } from '../services/application-notices.js';
 import { SlackLinkService } from '../services/slack-link.js';
 import { AgentFeedService } from '../services/agent-feed.js';
+import { AgentDecisionService } from '../services/agent-decision.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -78,6 +79,7 @@ declare module 'fastify' {
       spamPurges: SpamPurgeLogService;
       slackLinks: SlackLinkService;
       agentFeed: AgentFeedService;
+      agentDecisions: AgentDecisionService;
     };
     /** Shared in-memory state — write routes call StateApply.apply against this. */
     inMemoryState: InMemoryState;
@@ -143,6 +145,7 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
   );
 
   const githubAccount = new GitHubAccountService(state);
+  const applications = new ProjectApplicationService(state, fastify.store.private);
   fastify.decorate('services', {
     projects: new ProjectService(state, fts, fastify.store.private),
     people: new PersonService(state, fts, fastify.store.private),
@@ -157,7 +160,7 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
     eventSeriesWrite: new EventSeriesWriteService(state),
     projectsWrite: new ProjectWriteService(state),
     projectMembershipsWrite: new ProjectMembershipWriteService(state),
-    applications: new ProjectApplicationService(state, fastify.store.private),
+    applications,
     projectUpdatesWrite: new ProjectUpdateWriteService(state),
     projectBuzzWrite: new ProjectBuzzWriteService(state),
     helpWantedWrite: new HelpWantedWriteService(state),
@@ -207,6 +210,9 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
       botDmUrl: fastify.config.SLACK_OPS_BOT_DM_URL,
     }),
     agentFeed: new AgentFeedService(state, fastify.store.private, { teamId: fastify.config.SLACK_TEAM_ID }),
+    agentDecisions: new AgentDecisionService(state, fastify.store.private, applications, {
+      teamId: fastify.config.SLACK_TEAM_ID,
+    }),
   });
 }
 

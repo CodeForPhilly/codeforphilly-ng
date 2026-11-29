@@ -146,6 +146,20 @@ export interface ApplyInput {
   readonly offer?: string | null;
 }
 
+/**
+ * How a decision was made: on the site by the session's person, or by an
+ * agent on that person's behalf (`decidedVia = agent`, `agentGrantId`) —
+ * specs/api/agent-applications.md. The session is always the deciding
+ * admin; the agent is the commit author, set by the caller.
+ */
+export interface DecisionVia {
+  readonly agentGrantId: string;
+}
+
+function viaFields(via: DecisionVia | undefined): { decidedVia: 'site' | 'agent'; agentGrantId?: string } {
+  return via ? { decidedVia: 'agent', agentGrantId: via.agentGrantId } : { decidedVia: 'site' };
+}
+
 export interface DecideResult {
   readonly membership: ProjectMembership;
   readonly stateApply: StateApply;
@@ -355,6 +369,7 @@ export class ProjectApplicationService {
     input: { role?: string | null; isAdmin?: boolean; fillRoleIds?: string[] },
     session: SessionContext,
     now: Date = new Date(),
+    via?: DecisionVia,
   ): Promise<DecideResult> {
     const { project, applicant, existing } = this.#openApplicationOrThrow(projectSlug, personSlug, session, now);
     checkRole(input.role);
@@ -379,7 +394,7 @@ export class ProjectApplicationService {
       role: role === null ? null : role.slice(0, 80),
       via: 'application',
       joinedAt: at,
-      application: { ...app, status: 'accepted', decidedById: session.person!.id, decidedAt: at, decidedVia: 'site' },
+      application: { ...app, status: 'accepted', decidedById: session.person!.id, decidedAt: at, ...viaFields(via) },
       updatedAt: at,
     });
     await tx.public['project-memberships'].upsert(membership);
@@ -400,13 +415,14 @@ export class ProjectApplicationService {
     input: { note?: string | null },
     session: SessionContext,
     now: Date = new Date(),
+    via?: DecisionVia,
   ): Promise<DecideResult & { note: string | null }> {
     const { project, applicant, existing } = this.#openApplicationOrThrow(projectSlug, personSlug, session, now);
     const note = typeof input.note === 'string' && input.note.trim() !== '' ? input.note : null;
     if (note !== null && note.length > NOTE_MAX) {
       throw new ApiValidationError(`note is at most ${NOTE_MAX} characters`, { note: 'too_long' });
     }
-    const membership = this.#closed(existing, 'admin', now, session.person!.id);
+    const membership = this.#closed(existing, 'admin', now, session.person!.id, via);
     await tx.public['project-memberships'].upsert(membership);
     return { membership, stateApply: new StateApply().upsertMembership(membership), project, applicant, note };
   }
@@ -421,6 +437,7 @@ export class ProjectApplicationService {
     closedBy: 'admin' | 'applicant' | 'site',
     now: Date,
     decidedById: string | null,
+    via?: DecisionVia,
   ): ProjectMembership {
     const at = iso(now);
     return asFollower(m, at, {
@@ -429,7 +446,7 @@ export class ProjectApplicationService {
         status: 'closed',
         closedBy,
         closedAt: at,
-        ...(decidedById ? { decidedById, decidedAt: at, decidedVia: 'site' as const } : {}),
+        ...(decidedById ? { decidedById, decidedAt: at, ...viaFields(via) } : {}),
       },
     });
   }

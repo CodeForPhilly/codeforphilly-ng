@@ -96,6 +96,40 @@ export class ApplicationNotices {
     return attempted;
   }
 
+  /**
+   * Tell the admin an agent named that it recorded a decision in their name
+   * (authorization.md → On behalf of a project admin). Skipped, never
+   * redirected, when they have no deliverable address.
+   */
+  async confirmAgentDecision(
+    admin: Person,
+    project: { slug: string; title: string },
+    applicant: Person,
+    decision: 'accepted' | 'closed',
+    agent: Person,
+  ): Promise<boolean> {
+    const profile = await this.#d.privateStore.getProfile(admin.id);
+    if (!profile || !hasDeliverableEmail(profile)) {
+      this.#d.log.info({ project: project.slug, decision }, 'agent decision confirmation: no deliverable address; skipped');
+      return false;
+    }
+    try {
+      await this.#d.notifier.notifyAgentDecisionConfirmation({
+        email: profile.email,
+        fullName: admin.fullName,
+        projectTitle: project.title,
+        projectSlug: project.slug,
+        applicantName: applicant.fullName,
+        decision,
+        agentName: agent.fullName,
+      });
+      return true;
+    } catch (err) {
+      this.#d.log.error({ err, project: project.slug, decision }, 'agent decision confirmation: send threw');
+      return false;
+    }
+  }
+
   /** Tell the applicant the outcome. The note goes only into this email. */
   async toApplicant(
     m: ProjectMembership,
