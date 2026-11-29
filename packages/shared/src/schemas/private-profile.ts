@@ -35,6 +35,16 @@ const EmailBounceSchema = z.object({
   inactive: z.boolean().optional(),
 });
 
+/**
+ * The verified link to a Slack user (specs/api/slack-link.md). Set and
+ * cleared only by the linking endpoints; the only mapping anything routes on.
+ */
+const SlackLinkSchema = z.object({
+  teamId: z.string().regex(/^[A-Z0-9]{2,32}$/),
+  userId: z.string().regex(/^[A-Z0-9]{2,32}$/),
+  linkedAt: z.string().datetime({ offset: true }),
+});
+
 export const PrivateProfileSchema = z.object({
   personId: z.string().uuid(),
   email: z.string().email().toLowerCase(),
@@ -44,6 +54,7 @@ export const PrivateProfileSchema = z.object({
   /** Set whenever the SAML IdP issues an assertion for this person. */
   lastSlackSsoAt: z.string().datetime({ offset: true }).nullable().optional(),
   emailBounce: EmailBounceSchema.nullable().optional(),
+  slack: SlackLinkSchema.nullable().optional(),
   updatedAt: z.string().datetime({ offset: true }),
 });
 
@@ -51,3 +62,4 @@ export type PrivateProfile = z.infer<typeof PrivateProfileSchema>;
 export type Newsletter = z.infer<typeof NewsletterSchema>;
 export type GitHubFacts = z.infer<typeof GitHubFactsSchema>;
 export type EmailBounce = z.infer<typeof EmailBounceSchema>;
+export type SlackLink = z.infer<typeof SlackLinkSchema>;
