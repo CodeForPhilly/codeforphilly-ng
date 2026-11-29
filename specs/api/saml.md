@@ -122,7 +122,7 @@ Rules:
    - `SAMLResponse` (base64-encoded signed XML)
    - `RelayState` — the channel/redir path so Slack lands the user in the right place
 
-6. **Slack SSO stamp.** Set `PrivateProfile.lastSlackSsoAt = now` for the person (best-effort; a private-store failure never fails the assertion). Surfaced on the staff roster ([api/moderation.md](moderation.md)).
+6. **Slack SSO stamp.** Set `PrivateProfile.lastSlackSsoAt = now` for the person (best-effort; a private-store failure never fails the assertion). Surfaced on the staff roster ([api/moderation.md](moderation.md)). The same moment schedules the person's [automatic Slack link](slack-link.md#when-it-runs) check, about a minute later and never in the assertion's path.
 
 The destination URL inside the Response includes the `redir` so Slack's POST endpoint sees it.
 

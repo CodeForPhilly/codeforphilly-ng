@@ -235,14 +235,14 @@ Returns the current Person (full PersonResponse shape — see [api/people.md](pe
     "accountLevel": "staff",
     "hasGitHubLink": true,
     "lastLoginMethod": "github",
-    "slack": { "linked": true, "linkedAt": "2026-11-20T…" }
+    "slack": { "linked": true, "linkedAt": "2026-11-20T…", "via": "auto" }
   }
 }
 ```
 
 `hasGitHubLink` is `Person.githubUserId !== null`. `lastLoginMethod` is one of `"github" | "legacy_password" | "password_reset"`; the SPA can use it to render UI hints (e.g., "Signed in via password — connect GitHub for faster sign-in next time" inline on `/account`).
 
-`slack` is whether the person has a verified [Slack link](slack-link.md) and since when (`{ linked: false, linkedAt: null }` when not); it never carries the Slack user id.
+`slack` is whether the person has a verified [Slack link](slack-link.md), since when, and how it was made (`via`: `auto` or `code`; `{ linked: false, linkedAt: null, via: null }` when not); it never carries the Slack user id. For a signed-in person with no link, `/me` may first try the [automatic link](slack-link.md#when-it-runs), waiting at most 1.5 seconds.
 
 If no session, returns 200 with `data.person = null`, `data.accountLevel = "anonymous"`, `hasGitHubLink = false`, `lastLoginMethod = null`, `slack = null`. (We deliberately do not 401 here — the frontend calls this on every page load including public pages.)
 

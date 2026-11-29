@@ -120,7 +120,8 @@ The sensitive complement to a Person. Stored in the **private store** (S3-compat
 | email | string | the user's most-recent GitHub-verified primary email. Refreshed on every OAuth login. Lowercased for canonical form. |
 | emailRefreshedAt | iso8601 | when `email` was last refreshed from GitHub |
 | newsletter | object nullable | newsletter subscription state (see below) |
-| slack | object nullable | the verified link to a Slack user: `{ teamId, userId, linkedAt }`. Set and cleared only by [api/slack-link.md](api/slack-link.md). |
+| slack | object nullable | the verified link to a Slack user: `{ teamId, userId, linkedAt, via, verifiedAt }`, `via` = `auto` \| `code` (absent means `code`), `verifiedAt` when an automatic link last re-checked. Set and cleared only by [api/slack-link.md](api/slack-link.md). |
+| slackAutoLinkOptOutAt | iso8601 nullable | the member disconnected Slack; the automatic link never re-links them. Cleared by a code link. |
 | updatedAt | iso8601 | |
 
 The `newsletter` sub-object:

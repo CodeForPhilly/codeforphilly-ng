@@ -31,7 +31,8 @@ The card's contents depend on `me.hasGitHubLink`:
   - Refresh timestamp ("Last updated when you signed in on {date}")
 - **Slack** — the verified link to a Slack user ([api/slack-link.md](../api/slack-link.md)), from `me.slack`:
   - Not linked: "Connect Slack" button. It shows a one-time code and the instruction "Send this code in a direct message to the ops bot in the Code for Philly Slack within 10 minutes," with the bot's name linked to a DM with it. The row polls `GET /api/auth/me` while the code is live and turns linked when the bot confirms it.
-  - Linked: "Connected to Slack ✓ since {linkedAt}" with "Disconnect". Under it: "Lets the ops bot send you project notices in Slack and act on your replies, such as accepting an application you answer there."
+  - Linked: "Connected to Slack ✓ since {linkedAt}", followed by "(matched automatically)" when `via = auto` or "(by code)" when `via = code`, with "Disconnect". Under it: "Lets the ops bot send you project notices in Slack and act on your replies, such as accepting an application you answer there."
+  - Disconnect's confirm says the site will not reconnect the account by itself; "Connect Slack" (the code) reconnects it.
   - The row never shows the Slack user id.
 
 **State B — GitHub not yet linked** (`me.hasGitHubLink === false`)
