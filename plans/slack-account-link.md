@@ -1,8 +1,11 @@
 ---
-status: done
+status: in-progress
 depends: []
 specs:
   - specs/api/slack-link.md
+  - specs/api/saml.md
+  - specs/api/auth.md
+  - specs/architecture.md
   - specs/api/agents.md
   - specs/data-model.md
   - specs/behaviors/private-storage.md
@@ -28,7 +31,20 @@ use, rate limited); `DELETE /api/account/slack-link`; `POST
 read and decide endpoints themselves land in later plans); `me.slack`; the
 Account screen's Slack row; purge removes the link.
 
-**Out:** the bot's side (awaited); anything that uses the link.
+**Reopened (operator-approved, PR #270): automatic linking.** Every Slack
+account in the workspace is created through the site's SAML sign-in, and
+for most members Slack's handle equals the `slackSamlNameId` the site
+asserted. The site gets its own read-only Slack token and links an account
+by itself when two independent facts agree: the Slack user that
+`users.lookupByEmail` finds for the account's private-profile email has a
+handle exactly equal to `slackSamlNameId`, and is a full, active, human
+member of the configured workspace. Links record how they were made
+(`via: auto | code`) and when last verified; automatic links are
+re-verified with age and before an on-behalf decision; a member who
+disconnects is not silently re-linked. The code stays as the fallback.
+
+**Out:** the bot's side (awaited); anything that uses the link;
+punctuation-normalised handle matching.
 
 ## Implements
 
@@ -49,6 +65,12 @@ Account screen's Slack row; purge removes the link.
 4. `AGENT_SCOPES` gains the three scopes; mint enforces the companion rules;
    `agent-grants/v2` contract adopted and mirrored.
 5. Web: Slack row with code display and polling of `/api/auth/me`.
+6. (Reopened) A `SlackDirectory` interface with a fetch client for
+   `users.lookupByEmail` and a fake for tests; an auto-link service with a
+   site-wide call budget, Retry-After backoff, per-person result cache and
+   in-flight dedupe; triggers at Slack SAML sign-in (delayed), on `/me`, and
+   when the feed needs an admin's id; re-verification of automatic links
+   before use and before decisions; the opt-out on disconnect.
 
 ## Validation
 
@@ -60,6 +82,9 @@ Account screen's Slack row; purge removes the link.
 - [ ] `agent-grants/v2` adopted and mirrored; CI passes
 - [x] Browser: Account → Connect Slack shows a code; redeeming it with a test grant via the API turns the row to "Connected"
 - [ ] End to end with the ops bot in the real workspace (awaits the bot PR)
+- [ ] Tests (automatic): both matches link (`via: auto`); an email match with a different handle, a handle match with a different email, a guest, a bot, a deleted user and another workspace do not; no token → no attempt
+- [ ] Tests (automatic): a Slack error or rate limit fails closed without failing the request that triggered it; a member who disconnected is not re-linked automatically and can reconnect by code
+- [ ] Tests (automatic): a re-check that no longer matches removes the link and the on-behalf decision is refused `not_project_admin`; the email never appears in logs or responses
 - [x] `npm run type-check && npm run lint && npm test` clean
 
 ## Risks / unknowns
