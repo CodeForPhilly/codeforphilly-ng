@@ -10,6 +10,7 @@
  * vote is staged and fenced by the rules in moderation.md → Agent votes.
  */
 import { spamPurgeDueAt } from './spam-purge.js';
+import { membershipsOfPerson } from './memberships.js';
 import {
   agentVotesOnAccount,
   hasHumanVote,
@@ -96,6 +97,7 @@ export interface EarlierPurgeView {
 }
 
 export interface FootprintCounts {
+  /** Records in state `member`. */
   readonly memberships: number;
   readonly updates: number;
   readonly buzz: number;
@@ -156,7 +158,13 @@ export interface ProjectRef {
 }
 
 export interface MemberFootprint {
-  readonly memberships: Array<{ project: ProjectRef; role: string; joinedAt: string }>;
+  readonly memberships: Array<{
+    project: ProjectRef;
+    role: string | null;
+    isAdmin: boolean;
+    via: string | null;
+    joinedAt: string;
+  }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
@@ -556,7 +564,7 @@ export class ModerationService {
       ? { type: profile.emailBounce.type, bouncedAt: profile.emailBounce.bouncedAt }
       : null;
     const footprint: FootprintCounts = {
-      memberships: this.#state.membershipsByPerson.get(p.slug)?.size ?? 0,
+      memberships: membershipsOfPerson(this.#state, p.slug).filter((m) => m.state === 'member').length,
       updates: authored.updates.get(p.id) ?? 0,
       buzz: authored.buzz.get(p.id) ?? 0,
       blogPosts: authored.blogPosts.get(p.id) ?? 0,
@@ -613,11 +621,14 @@ export class ModerationService {
       return project ? { slug: project.slug, title: project.title } : null;
     };
 
-    const memberships = [...(s.membershipsByPerson.get(slug) ?? [])]
-      .map((mid) => s.projectMemberships.get(mid))
+    const records = membershipsOfPerson(s, slug);
+    const memberships = records
+      .filter((m) => m.state === 'member')
       .flatMap((m) => {
-        const project = m ? projectRef(m.projectSlug) : null;
-        return m && project ? [{ project, role: m.role ?? (m.isMaintainer ? 'maintainer' : 'member'), joinedAt: m.joinedAt }] : [];
+        const project = projectRef(m.projectSlug);
+        return project
+          ? [{ project, role: m.role ?? null, isAdmin: m.isAdmin, via: m.via ?? null, joinedAt: m.joinedAt ?? m.createdAt }]
+          : [];
       });
 
     const updates = [...s.projectUpdates.values()]

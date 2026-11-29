@@ -34,6 +34,7 @@ import { agentTextProblem } from './agent-text.js';
 import { validateFlags } from './moderation.js';
 import { purgePeople } from './person-purge.js';
 import { isTouchedByOthers, projectsCreatedBy, purgeableProjects } from './project-purge.js';
+import { membershipsOfPerson } from './memberships.js';
 import { agentVotesOnAccount, hasHumanVote } from './votes.js';
 
 /** Agent purge limits — specs/api/moderation.md → Agent purges. */
@@ -231,18 +232,26 @@ export class AgentPurgeService {
     if (profile?.lastSlackSsoAt) {
       throw new ConflictError('This member has signed into Slack; a person decides', 'established_member');
     }
-    // 6. Nothing shared: no created project anyone else touched, no
-    // maintainership of a project with another member. A plain membership of
-    // someone else's project does not block.
+    // 6. Nothing shared: no created project anyone else touched; not an
+    // admin of a project with another member; no membership an admin chose
+    // (`via` added or application) on a project with another member.
+    // Following or applying to someone else's project does not block.
     for (const project of projectsCreatedBy(this.#state, [member])) {
       if (isTouchedByOthers(this.#state, project, [member])) {
         throw new ConflictError(`This member created '${project.slug}', which others have touched`, 'shared_project');
       }
     }
-    for (const project of this.#maintained(member)) {
-      if (this.#hasOtherMember(project, member)) {
-        throw new ConflictError(`This member maintains '${project.slug}', which has other members`, 'shared_project');
-      }
+    for (const m of membershipsOfPerson(this.#state, member.slug)) {
+      if (m.state !== 'member') continue;
+      const chosen = m.isAdmin || m.via === 'added' || m.via === 'application';
+      const project = projectBySlug(this.#state, m.projectSlug);
+      if (!chosen || !project || !this.#hasOtherMember(project, member)) continue;
+      throw new ConflictError(
+        m.isAdmin
+          ? `This member is an admin of '${project.slug}', which has other members`
+          : `An admin chose this member for '${project.slug}', which has other members`,
+        'shared_project',
+      );
     }
     // 7. The evidence goes with the purge.
     const projects = purgeableProjects(this.#state, [member]);
@@ -308,22 +317,11 @@ export class AgentPurgeService {
     });
   }
 
-  /** Projects `member` maintains: by membership flag or as the project's maintainer. */
-  #maintained(member: Person): Project[] {
-    const out = new Map<string, Project>();
-    for (const p of this.#state.projects.values()) if (p.maintainerId === member.id) out.set(p.id, p);
-    for (const mid of this.#state.membershipsByPerson.get(member.slug) ?? []) {
-      const m = this.#state.projectMemberships.get(mid);
-      const p = m?.isMaintainer ? projectBySlug(this.#state, m.projectSlug) : undefined;
-      if (p) out.set(p.id, p);
-    }
-    return [...out.values()];
-  }
-
+  /** Another person holds a `member` record on the project. */
   #hasOtherMember(project: Project, member: Person): boolean {
     for (const mid of this.#state.membershipsByProject.get(project.slug) ?? []) {
       const m = this.#state.projectMemberships.get(mid);
-      if (m && m.personSlug !== member.slug) return true;
+      if (m && m.state === 'member' && m.personSlug !== member.slug) return true;
     }
     return false;
   }
