@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 depends: [agent-application-feed, needs-on-applications]
 specs:
   - specs/api/agent-applications.md
