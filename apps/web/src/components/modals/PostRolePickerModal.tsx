@@ -22,7 +22,7 @@ export function PostRolePickerModal({ open, onOpenChange }: PostRolePickerModalP
   const navigate = useNavigate();
 
   // Staff/admin can post on any project; everyone else only on the ones they
-  // maintain. Fetch the most relevant slice for the picker.
+  // are an admin of. Fetch the most relevant slice for the picker.
   const isStaff =
     person?.accountLevel === 'staff' || person?.accountLevel === 'administrator';
 
@@ -30,7 +30,7 @@ export function PostRolePickerModal({ open, onOpenChange }: PostRolePickerModalP
     queryKey: ['post-role-picker', person?.slug, isStaff],
     queryFn: () => {
       if (isStaff) return api.projects.list({ perPage: 50, sort: '-updatedAt' });
-      return api.projects.list({ maintainer: person!.slug, perPage: 50 });
+      return api.projects.list({ admin: person!.slug, perPage: 50 });
     },
     enabled: open && !!person,
   });

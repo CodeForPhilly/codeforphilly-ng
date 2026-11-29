@@ -65,6 +65,7 @@ export interface ErrorEnvelope {
     readonly message: string;
     readonly traceId?: string;
     readonly fields?: Record<string, string>;
+    readonly details?: Record<string, unknown>;
   };
   readonly metadata: ResponseMeta;
 }
@@ -74,14 +75,24 @@ export class ApiError extends Error {
   readonly code: string;
   readonly fields?: Record<string, string>;
   readonly traceId?: string;
+  /** `error.details`, when the API names extra facts (e.g. `reapplyAfter`). */
+  readonly details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, fields?: Record<string, string>, traceId?: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fields?: Record<string, string>,
+    traceId?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
     this.traceId = traceId;
+    this.details = details;
   }
 
   get isServerError(): boolean {
@@ -111,7 +122,8 @@ export interface ProjectListItem {
   readonly summary: string | null;
   readonly stage: string;
   readonly overviewExcerpt: string;
-  readonly maintainer: PersonAvatar | null;
+  /** Members with `isAdmin`, by joinedAt. */
+  readonly admins: PersonAvatar[];
   readonly memberCount: number;
   readonly members: PersonAvatar[];
   readonly links: {
@@ -130,13 +142,29 @@ export interface ProjectMembershipResponse {
   readonly projectSlug: string;
   readonly person: PersonAvatar;
   readonly role: string | null;
-  readonly isMaintainer: boolean;
+  readonly isAdmin: boolean;
+  /** Shown to project admins and staff only; null for everyone else. */
+  readonly via: 'created' | 'added' | 'application' | 'legacy' | null;
   readonly joinedAt: string;
+}
+
+export type MembershipState = 'follower' | 'applicant' | 'member';
+
+/** The caller's own record on a project (specs/api/projects.md → Project shape). */
+export interface ProjectViewer {
+  readonly state: MembershipState;
+  readonly isAdmin: boolean;
+  readonly muted: boolean;
+  readonly application: unknown | null;
+  readonly reapplyAfter: string | null;
 }
 
 export interface ProjectPermissions {
   readonly canEdit: boolean;
   readonly canManageMembers: boolean;
+  readonly canReviewApplications: boolean;
+  readonly canFollow: boolean;
+  readonly canApply: boolean;
   readonly canPostUpdate: boolean;
   readonly canLogBuzz: boolean;
   readonly canPostHelpWanted: boolean;
@@ -160,8 +188,10 @@ export interface ProjectDetail {
   readonly overviewHtml: string;
   readonly stage: string;
   readonly stageProgress: number;
-  readonly maintainer: PersonAvatar | null;
+  /** Members only, admins first. */
   readonly memberships: ProjectMembershipResponse[];
+  readonly hasActiveAdmin: boolean;
+  readonly viewer: ProjectViewer | null;
   readonly openHelpWantedRoles: HelpWantedRoleSummary[];
   readonly tags: { topic: TagItem[]; tech: TagItem[]; event: TagItem[] };
   readonly links: {
@@ -187,6 +217,7 @@ export interface PersonListItem {
   readonly avatarUrl: string | null;
   readonly bioExcerpt: string;
   readonly memberOfCount: number;
+  readonly adminOfCount: number;
   readonly tags: TagItem[];
   readonly createdAt: string;
 }
@@ -194,7 +225,7 @@ export interface PersonListItem {
 export interface PersonMembershipSummary {
   readonly project: { readonly slug: string; readonly title: string; readonly stage: string };
   readonly role: string | null;
-  readonly isMaintainer: boolean;
+  readonly isAdmin: boolean;
   readonly joinedAt: string;
 }
 
@@ -565,7 +596,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const err = body as ErrorEnvelope;
     const code = err?.error?.code ?? 'unknown_error';
     const message = err?.error?.message ?? `Request failed with status ${res.status}`;
-    throw new ApiError(res.status, code, message, err?.error?.fields, err?.error?.traceId);
+    throw new ApiError(res.status, code, message, err?.error?.fields, err?.error?.traceId, err?.error?.details);
   }
 
   return body as T;
@@ -576,7 +607,7 @@ export interface ProjectListParams {
   stage?: string;
   stageIn?: string;
   tag?: string[];
-  maintainer?: string;
+  admin?: string;
   memberSlug?: string;
   helpWanted?: boolean;
   featured?: boolean;
@@ -681,10 +712,18 @@ export type UpdateHelpWantedInput = Partial<CreateHelpWantedInput>;
 export interface AddMemberInput {
   personSlug: string;
   role?: string | null;
+  isAdmin?: boolean;
 }
 
 export interface UpdateMembershipInput {
   role?: string | null;
+  isAdmin?: boolean;
+  confirmLastAdmin?: boolean;
+}
+
+export interface LeaveProjectInput {
+  alsoUnfollow?: boolean;
+  confirmLastAdmin?: boolean;
 }
 
 export interface ExpressInterestInput {
@@ -851,7 +890,7 @@ interface ProjectRef {
 }
 
 export interface MemberFootprint {
-  readonly memberships: Array<{ project: ProjectRef; role: string; joinedAt: string }>;
+  readonly memberships: Array<{ project: ProjectRef; role: string | null; isAdmin: boolean; via: string | null; joinedAt: string }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
@@ -947,14 +986,10 @@ export const api = {
       request(`/api/projects/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
     restore: (slug: string): Promise<SuccessEnvelope<ProjectDetail>> =>
       request(`/api/projects/${encodeURIComponent(slug)}/restore`, { method: 'POST' }),
-    join: (slug: string): Promise<void> =>
-      request(`/api/projects/${encodeURIComponent(slug)}/members/join`, { method: 'POST' }),
-    leave: (slug: string): Promise<void> =>
-      request(`/api/projects/${encodeURIComponent(slug)}/members/leave`, { method: 'POST' }),
-    changeMaintainer: (slug: string, personSlug: string): Promise<SuccessEnvelope<ProjectDetail>> =>
-      request(`/api/projects/${encodeURIComponent(slug)}/change-maintainer`, {
+    leave: (slug: string, input: LeaveProjectInput = {}): Promise<unknown> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/members/leave`, {
         method: 'POST',
-        body: JSON.stringify({ personSlug }),
+        body: JSON.stringify(input),
       }),
     updates: (slug: string, params: { page?: number; perPage?: number } = {}): Promise<PaginatedEnvelope<ProjectUpdateResponse>> =>
       request(`/api/projects/${encodeURIComponent(slug)}/updates${buildQuery(params)}`),
@@ -987,9 +1022,11 @@ export const api = {
         `/api/projects/${encodeURIComponent(slug)}/members/${encodeURIComponent(personSlug)}`,
         { method: 'PATCH', body: JSON.stringify(input) },
       ),
-    removeMember: (slug: string, personSlug: string): Promise<void> =>
+    removeMember: (slug: string, personSlug: string, opts: { confirmLastAdmin?: boolean } = {}): Promise<void> =>
       request(
-        `/api/projects/${encodeURIComponent(slug)}/members/${encodeURIComponent(personSlug)}`,
+        `/api/projects/${encodeURIComponent(slug)}/members/${encodeURIComponent(personSlug)}${
+          opts.confirmLastAdmin ? '?confirmLastAdmin=true' : ''
+        }`,
         { method: 'DELETE' },
       ),
   },

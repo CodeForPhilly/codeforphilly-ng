@@ -14,7 +14,8 @@ const PROJECT = {
   overviewHtml: '<h3>Hello</h3>',
   stage: 'prototyping',
   stageProgress: 0.4,
-  maintainer: null,
+  hasActiveAdmin: true,
+  viewer: null,
   memberships: [],
   openHelpWantedRoles: [],
   tags: { topic: [], tech: [{ namespace: 'tech', slug: 'react', title: 'React' }], event: [] },
@@ -23,6 +24,9 @@ const PROJECT = {
   permissions: {
     canEdit: false,
     canManageMembers: false,
+    canReviewApplications: false,
+    canFollow: false,
+    canApply: false,
     canPostUpdate: false,
     canLogBuzz: false,
     canPostHelpWanted: false,
@@ -258,29 +262,37 @@ describe('ProjectDetail', () => {
     );
   }
 
-  it('shows "Join Project" for a signed-in non-member', async () => {
-    mockSignedIn(PROJECT); // memberships: []
+  it('has no Join button for a signed-in non-member: joining is by application or an admin', async () => {
+    mockSignedIn(PROJECT); // memberships: [], viewer: null
     renderDetail();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /join project/i })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('button', { name: /leave project/i })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Sample Project', level: 1 });
+    expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/you're a member/i)).not.toBeInTheDocument();
   });
 
-  it('shows "Leave project" for a member (not sole maintainer)', async () => {
+  it('shows the member row with Leave for a member, and marks admins', async () => {
     const asMember = {
       ...PROJECT,
       memberships: [
-        { id: 'm1', role: 'contributor', isMaintainer: false, joinedAt: '2026-02-01T00:00:00Z', person: { slug: 'me', fullName: 'Me Person', avatarUrl: null } },
+        { id: 'm0', projectSlug: 'sample-project', role: 'Founder', isAdmin: true, via: null, joinedAt: '2026-01-01T00:00:00Z', person: { slug: 'boss', fullName: 'Boss Person', avatarUrl: null } },
+        { id: 'm1', projectSlug: 'sample-project', role: 'contributor', isAdmin: false, via: null, joinedAt: '2026-02-01T00:00:00Z', person: { slug: 'me', fullName: 'Me Person', avatarUrl: null } },
       ],
-      counts: { ...PROJECT.counts, members: 1 },
+      viewer: { state: 'member', isAdmin: false, muted: false, application: null, reapplyAfter: null },
+      counts: { ...PROJECT.counts, members: 2 },
     } as unknown as typeof PROJECT;
     mockSignedIn(asMember);
     renderDetail();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /leave project/i })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('button', { name: /join project/i })).not.toBeInTheDocument();
+    expect(await screen.findByText(/you're a member/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /membership options/i })).toBeInTheDocument();
+    expect(screen.getByTitle('Boss Person · Founder · Admin')).toBeInTheDocument();
+  });
+
+  it('asks a signed-out visitor to sign in to follow or apply', async () => {
+    renderDetail();
+    expect(await screen.findByRole('link', { name: /sign in to follow or apply/i })).toHaveAttribute(
+      'href',
+      '/login?return=%2Fprojects%2Fsample-project',
+    );
   });
 
   it('shows the soft-delete banner + Restore for staff viewing a deleted project', async () => {

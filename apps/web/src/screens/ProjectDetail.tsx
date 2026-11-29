@@ -31,6 +31,7 @@ import { AddMemberModal } from '@/components/modals/AddMemberModal';
 import { ManageMembersModal } from '@/components/modals/ManageMembersModal';
 import { ExpressInterestModal } from '@/components/modals/ExpressInterestModal';
 import { FillRoleModal } from '@/components/modals/FillRoleModal';
+import { JoinBlock } from '@/components/project/JoinBlock';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError, type HelpWantedRoleResponse } from '@/lib/api';
 import { formatRelativeTime, formatAbsoluteDate } from '@/lib/time';
@@ -160,18 +161,6 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
   const helpWantedRoles = helpWantedQ.data?.data ?? [];
   const perms = project.permissions;
 
-  // #113 — Join / Leave the project. The endpoints exist; the UI was missing.
-  // The project response carries no per-viewer membership flag, so membership is
-  // derived from the members list + the signed-in user.
-  const myMembership = person
-    ? project.memberships.find((m) => m.person.slug === person.slug)
-    : undefined;
-  const isMember = myMembership !== undefined;
-  const maintainerCount = project.memberships.filter((m) => m.isMaintainer).length;
-  // A sole maintainer must transfer the role before leaving (project-detail.md authz).
-  const isSoleMaintainer = (myMembership?.isMaintainer ?? false) && maintainerCount === 1;
-  const canJoin = isSignedIn && !isMember;
-  const canLeave = isMember && !isSoleMaintainer;
   // Only staff can see a soft-deleted project at all (non-staff get 404), so a
   // non-null deletedAt here means the viewer is staff; gate anyway for clarity.
   const isStaff = person?.accountLevel === 'staff' || person?.accountLevel === 'administrator';
@@ -426,40 +415,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
 
         {/* Sidebar */}
         <aside className="space-y-6">
-          {/* Membership — #113 Join / Leave */}
-          {(canJoin || isMember) && (
-            <section className="space-y-2">
-              {canJoin && (
-                <Button
-                  className="w-full"
-                  disabled={memberBusy}
-                  onClick={() => void runMembership(() => api.projects.join(slug))}
-                >
-                  {memberBusy ? 'Joining…' : 'Join Project'}
-                </Button>
-              )}
-              {canLeave && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  disabled={memberBusy}
-                  onClick={() => void runMembership(() => api.projects.leave(slug))}
-                >
-                  {memberBusy ? 'Leaving…' : 'Leave project'}
-                </Button>
-              )}
-              {isMember && isSoleMaintainer && (
-                <p className="text-xs text-muted-foreground">
-                  You're the sole maintainer. Transfer the maintainer role before you can leave.
-                </p>
-              )}
-              {memberError && (
-                <p className="text-sm text-destructive" role="alert">
-                  {memberError}
-                </p>
-              )}
-            </section>
-          )}
+          <JoinBlock project={project} signedIn={isSignedIn} onChanged={() => projectQ.refetch()} />
 
           {/* Project info */}
           <section>
@@ -516,9 +472,9 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
                   <PersonAvatar
                     key={m.id}
                     person={m.person}
-                    size={m.isMaintainer ? 56 : 40}
-                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isMaintainer ? ' · Maintainer' : ''}`}
-                    className={m.isMaintainer ? 'ring-2 ring-primary' : ''}
+                    size={m.isAdmin ? 64 : 48}
+                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isAdmin ? ' · Admin' : ''}`}
+                    className={m.isAdmin ? 'ring-2 ring-primary' : ''}
                   />
                 ))}
               </div>

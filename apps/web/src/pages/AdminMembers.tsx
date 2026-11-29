@@ -455,7 +455,8 @@ function MemberDetailView({ slug }: { slug: string }) {
           'Projects',
           footprint.memberships.map((m) => (
             <li key={`${m.project.slug}-${m.joinedAt}`}>
-              <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role}, joined {formatAbsoluteDate(m.joinedAt)}
+              <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role ?? 'member'}
+              {m.isAdmin ? ', admin' : ''}, joined {formatAbsoluteDate(m.joinedAt)}
             </li>
           )),
         )}
