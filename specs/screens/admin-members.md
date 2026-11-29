@@ -62,7 +62,7 @@ See [api/moderation.md](../api/moderation.md).
   the domain is a button that searches `@domain` across the whole roster, so
   one throwaway address leads to every account from that domain),
   bio excerpt, compact footprint counts (`2 projects · 1 update · 1 RSVP · 3 tags`;
-  updates, buzz, posts, applications and RSVPs only when non-zero), and
+  updates, buzz, posts, applications, follows and RSVPs only when non-zero), and
   the vote state:
   - no vote → two buttons **Spam** / **Not spam**
   - voted → a badge `Spam · by {voter} · {when}` or `Not spam · …` with a
