@@ -6,7 +6,13 @@
  * is escaped and shown with its line breaks, never rendered as markdown and
  * never turned into a link by us.
  */
-import type { MemberAddedNotification, NewNeedNotification, ProjectUpdateNotification } from './index.js';
+import type {
+  ApplicationDecisionNotification,
+  MemberAddedNotification,
+  NewApplicationNotification,
+  NewNeedNotification,
+  ProjectUpdateNotification,
+} from './index.js';
 
 export interface MembershipEmail {
   readonly subject: string;
@@ -108,5 +114,86 @@ export function renderNewNeedEmail(n: NewNeedNotification, siteHost: string): Me
       { link: url, label: 'Mute these emails on the project page' },
     ],
     FOLLOWER_FOOTER(n.projectTitle),
+  );
+}
+
+function accountAge(createdAt: string, now: Date): string {
+  const days = Math.floor((now.getTime() - Date.parse(createdAt)) / 86_400_000);
+  if (days < 1) return 'today';
+  if (days < 60) return `${days} day${days === 1 ? '' : 's'} ago`;
+  const months = Math.floor(days / 30);
+  if (months < 24) return `${months} months ago`;
+  return `${Math.floor(days / 365)} years ago`;
+}
+
+export function renderNewApplicationEmail(
+  n: NewApplicationNotification,
+  siteHost: string,
+  now: Date = new Date(),
+): MembershipEmail {
+  const url = `${projectUrl(siteHost, n.projectSlug)}/applications`;
+  const facts = [
+    `Joined Code for Philly ${accountAge(n.facts.accountCreatedAt, now)}`,
+    n.facts.hasGitHubLink ? 'GitHub linked' : 'No GitHub linked',
+    n.facts.memberOf.length > 0
+      ? `Member of: ${n.facts.memberOf.map((p) => p.title).join(', ')}`
+      : 'Not on any other project',
+  ].join(' · ');
+  const blocks: Block[] = [
+    {
+      p: n.reminder
+        ? `Reminder: ${n.applicantName} applied to ${n.projectTitle} two weeks ago and is still waiting for an answer. Applications close by themselves 30 days after they arrive.`
+        : `${n.applicantName} applied to join ${n.projectTitle}.`,
+    },
+    { p: facts },
+    { p: n.needs.length > 0 ? `Needs picked: ${n.needs.join(', ')}` : 'No need picked.' },
+  ];
+  if (n.offer) blocks.push({ p: 'What they offered:' }, { quote: n.offer });
+  blocks.push(
+    { link: url, label: 'Accept or close the application' },
+    { link: `https://${siteHost}/members/${encodeURIComponent(n.applicantSlug)}`, label: `${n.applicantName}'s profile` },
+  );
+  return renderBlocks(
+    n.reminder ? `Still waiting: ${n.applicantName}'s application to ${n.projectTitle}` : `New application to ${n.projectTitle}`,
+    blocks,
+    `You're receiving this because you're an admin of ${n.projectTitle} on Code for Philly.`,
+  );
+}
+
+export function renderApplicationDecisionEmail(n: ApplicationDecisionNotification, siteHost: string): MembershipEmail {
+  const url = projectUrl(siteHost, n.projectSlug);
+  const footer = `You're receiving this because you applied to ${n.projectTitle} on Code for Philly.`;
+  if (n.outcome === 'accepted') {
+    const blocks: Block[] = [
+      { p: `Hi ${n.fullName}, welcome to ${n.projectTitle}! Your application was accepted and you're now a member.` },
+    ];
+    if (n.chatChannel) {
+      blocks.push({ p: `The project talks in #${n.chatChannel} on the Code for Philly Slack.` }, {
+        link: `https://${siteHost}/chat?channel=${encodeURIComponent(n.chatChannel)}`,
+        label: `Open #${n.chatChannel}`,
+      });
+    }
+    blocks.push({ link: url, label: 'Open the project' });
+    return renderBlocks(`Welcome to ${n.projectTitle}`, blocks, footer);
+  }
+  if (n.outcome === 'closed') {
+    const blocks: Block[] = [
+      { p: `Hi ${n.fullName}, thanks for applying to ${n.projectTitle}. The project isn't taking this on right now.` },
+    ];
+    if (n.note) blocks.push({ p: 'A note from the project:' }, { quote: n.note });
+    blocks.push(
+      { p: "You're still following the project, so you'll hear about its updates and new needs." },
+      { link: url, label: 'Open the project' },
+    );
+    return renderBlocks(`About your application to ${n.projectTitle}`, blocks, footer);
+  }
+  return renderBlocks(
+    `About your application to ${n.projectTitle}`,
+    [
+      { p: `Hi ${n.fullName}, no one at ${n.projectTitle} got to your application in time, so it has closed after 30 days.` },
+      { p: "You can apply again whenever you like, and you're still following the project." },
+      { link: url, label: 'Open the project' },
+    ],
+    footer,
   );
 }

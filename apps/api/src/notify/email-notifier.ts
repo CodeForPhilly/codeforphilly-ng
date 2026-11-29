@@ -21,7 +21,9 @@ import type {
   EventUpdatedNotification,
   HelpWantedFillNotification,
   HelpWantedInterestNotification,
+  ApplicationDecisionNotification,
   MemberAddedNotification,
+  NewApplicationNotification,
   NewNeedNotification,
   Notifier,
   ProjectUpdateNotification,
@@ -40,7 +42,13 @@ import {
   renderPasswordResetEmail,
   renderWelcomeEmail,
 } from './templates.js';
-import { renderMemberAddedEmail, renderNewNeedEmail, renderProjectUpdateEmail } from './membership-templates.js';
+import {
+  renderApplicationDecisionEmail,
+  renderMemberAddedEmail,
+  renderNewApplicationEmail,
+  renderNewNeedEmail,
+  renderProjectUpdateEmail,
+} from './membership-templates.js';
 import type { EmailAttachment, EmailTransport } from './transport.js';
 
 /** Common shape of every template renderer's output. */
@@ -98,6 +106,24 @@ export class EmailNotifier implements Notifier {
       return { delivered: false };
     }
     return this.#deliver('member added', ctx, n.email, renderMemberAddedEmail(n, this.#siteHost));
+  }
+
+  async notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: n.reminder ? 'application.reminder' : 'application.new', project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'application notice: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('application notice', ctx, n.email, renderNewApplicationEmail(n, this.#siteHost));
+  }
+
+  async notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: `application.${n.outcome}`, project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'application decision: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('application decision', ctx, n.email, renderApplicationDecisionEmail(n, this.#siteHost));
   }
 
   async notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }> {

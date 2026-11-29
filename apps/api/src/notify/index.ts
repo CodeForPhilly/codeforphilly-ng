@@ -141,7 +141,45 @@ export interface NewNeedNotification extends FollowerEmailBase {
   readonly excerpt: string;
 }
 
+/** One applicant fact line set, as admins see it (project-membership.md → What admins see). */
+export interface ApplicantFacts {
+  readonly accountCreatedAt: string;
+  readonly hasGitHubLink: boolean;
+  readonly memberOf: ReadonlyArray<{ readonly slug: string; readonly title: string }>;
+}
+
+/** A new visible application, or its 14-day reminder, to one active admin. */
+export interface NewApplicationNotification {
+  readonly email: string;
+  /** The admin's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly applicantName: string;
+  readonly applicantSlug: string;
+  readonly facts: ApplicantFacts;
+  readonly needs: readonly string[];
+  /** Plain text; shown as-is, never rendered or linked. */
+  readonly offer: string | null;
+  readonly reminder: boolean;
+}
+
+/** A decision on an application, to the applicant. */
+export interface ApplicationDecisionNotification {
+  readonly email: string;
+  /** The applicant's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  /** accepted; closed by an admin (with the unstored note); closed by the site for age. */
+  readonly outcome: 'accepted' | 'closed' | 'closed-for-age';
+  readonly note: string | null;
+  readonly chatChannel: string | null;
+}
+
 export interface Notifier {
+  notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }>;
+  notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }>;
   notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
   notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }>;
   notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }>;
@@ -169,6 +207,18 @@ export class LoggingNotifier implements Notifier {
 
   async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
     this.#log.info({ kind: 'membership.added', project: n.projectSlug }, 'member added notification');
+    return { delivered: true };
+  }
+
+  async notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }> {
+    // Never the offer: it is the applicant's text, and logs are not where it belongs.
+    this.#log.info({ kind: n.reminder ? 'application.reminder' : 'application.new', project: n.projectSlug }, 'application notification');
+    return { delivered: true };
+  }
+
+  async notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }> {
+    // Never the note: it is emailed and stored nowhere, logs included.
+    this.#log.info({ kind: `application.${n.outcome}`, project: n.projectSlug }, 'application decision notification');
     return { delivered: true };
   }
 
