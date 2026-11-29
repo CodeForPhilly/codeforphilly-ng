@@ -1,5 +1,5 @@
 ---
-status: planned
+status: in-progress
 depends: [membership-admins]
 specs:
   - specs/behaviors/project-membership.md
