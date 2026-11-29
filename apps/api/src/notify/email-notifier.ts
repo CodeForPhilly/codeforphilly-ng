@@ -21,6 +21,7 @@ import type {
   EventUpdatedNotification,
   HelpWantedFillNotification,
   HelpWantedInterestNotification,
+  MemberAddedNotification,
   Notifier,
   PasswordResetNotification,
   WelcomeNotification,
@@ -37,6 +38,7 @@ import {
   renderPasswordResetEmail,
   renderWelcomeEmail,
 } from './templates.js';
+import { renderMemberAddedEmail } from './membership-templates.js';
 import type { EmailAttachment, EmailTransport } from './transport.js';
 
 /** Common shape of every template renderer's output. */
@@ -85,6 +87,15 @@ export class EmailNotifier implements Notifier {
       n.maintainerEmail,
       renderInterestEmail(n, this.#siteHost),
     );
+  }
+
+  async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'membership.added', project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'member added: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('member added', ctx, n.email, renderMemberAddedEmail(n, this.#siteHost));
   }
 
   async notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }> {

@@ -108,7 +108,17 @@ export interface EventReminderNotification {
   readonly planLine: string | null;
 }
 
+/** An admin added someone to a project (project-membership.md → Notifications). */
+export interface MemberAddedNotification {
+  readonly email: string;
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly addedByName: string;
+}
+
 export interface Notifier {
+  notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
   notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }>;
   notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }>;
   notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }>;
@@ -129,6 +139,11 @@ export class LoggingNotifier implements Notifier {
 
   constructor(log: FastifyBaseLogger) {
     this.#log = log;
+  }
+
+  async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'membership.added', project: n.projectSlug }, 'member added notification');
+    return { delivered: true };
   }
 
   async notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }> {

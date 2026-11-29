@@ -1,11 +1,11 @@
 /**
  * Help-wanted role writes:
- *  - POST   /api/projects/:slug/help-wanted                          (maintainer | staff)
- *  - PATCH  /api/projects/:slug/help-wanted/:roleId                  (poster | maintainer | staff)
+ *  - POST   /api/projects/:slug/help-wanted                          (project-admin | staff)
+ *  - PATCH  /api/projects/:slug/help-wanted/:roleId                  (poster | project-admin | staff)
  *  - POST   /api/projects/:slug/help-wanted/:roleId/express-interest (user, rate-cap)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/fill             (maintainer | staff)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/close            (maintainer | staff)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/reopen           (maintainer | staff)
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/fill             (project-admin | staff)
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/close            (project-admin | staff)
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/reopen           (project-admin | staff)
  *
  * Side effects per specs/behaviors/help-wanted-roles.md:
  *  - fill with attribution → adds the person as a project member if not yet
@@ -58,7 +58,7 @@ export class HelpWantedWriteService {
     session: SessionContext,
   ): Promise<{ role: HelpWantedRole; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
-    requireAuth('maintainer | staff', { session, project, memberships });
+    requireAuth('project-admin | staff', { session, project, memberships });
 
     if (!input.title || input.title.length < 1 || input.title.length > 120) {
       throw new ApiValidationError('title required, 1-120 chars', { title: 'required' });
@@ -133,7 +133,7 @@ export class HelpWantedWriteService {
     // Poster, project maintainer, or staff can edit. Use a two-step check:
     // first try maintainer | staff, fall back to a per-poster check.
     if (session.person?.id !== existing.postedById) {
-      requireAuth('maintainer | staff', { session, project, memberships });
+      requireAuth('project-admin | staff', { session, project, memberships });
     } else {
       requireAuth('user', { session });
     }
@@ -259,7 +259,7 @@ export class HelpWantedWriteService {
   }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     const role = this.#roleOrThrow(project.slug, roleId);
-    requireAuth('maintainer | staff', { session, project, memberships });
+    requireAuth('project-admin | staff', { session, project, memberships });
 
     let filledBy: Person | null = null;
     if (input.filledBySlug) {
@@ -287,12 +287,15 @@ export class HelpWantedWriteService {
 
     // Membership side-effect
     if (filledBy && !memberships.some((m) => m.personSlug === filledBy!.slug)) {
+      // Replaced by members-only fills in plans/needs-on-applications.md.
       const membership: ProjectMembership = ProjectMembershipSchema.parse({
         id: uuidv7(),
         projectSlug: project.slug,
         personSlug: filledBy.slug,
+        state: 'member',
         role: `Help-wanted: ${role.title}`,
-        isMaintainer: false,
+        via: 'added',
+        followedAt: now,
         joinedAt: now,
         createdAt: now,
         updatedAt: now,
@@ -313,7 +316,7 @@ export class HelpWantedWriteService {
   ): Promise<{ role: HelpWantedRole; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     const role = this.#roleOrThrow(project.slug, roleId);
-    requireAuth('maintainer | staff', { session, project, memberships });
+    requireAuth('project-admin | staff', { session, project, memberships });
 
     const now = nowIso();
     const updated: HelpWantedRole = HelpWantedRoleSchema.parse({
@@ -337,7 +340,7 @@ export class HelpWantedWriteService {
   ): Promise<{ role: HelpWantedRole; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     const role = this.#roleOrThrow(project.slug, roleId);
-    requireAuth('maintainer | staff', { session, project, memberships });
+    requireAuth('project-admin | staff', { session, project, memberships });
 
     const updated: HelpWantedRole = HelpWantedRoleSchema.parse({
       ...role,

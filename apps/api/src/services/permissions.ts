@@ -36,6 +36,9 @@ export function getCallerSession(request: FastifyRequest): CallerSession | undef
 export interface ProjectPermissions {
   readonly canEdit: boolean;
   readonly canManageMembers: boolean;
+  readonly canReviewApplications: boolean;
+  readonly canFollow: boolean;
+  readonly canApply: boolean;
   readonly canPostUpdate: boolean;
   readonly canLogBuzz: boolean;
   readonly canPostHelpWanted: boolean;
@@ -73,41 +76,63 @@ function isStaff(caller: CallerSession | undefined): boolean {
   return caller?.accountLevel === 'staff' || caller?.accountLevel === 'administrator';
 }
 
-function isMaintainerOf(
+/** The caller's own record on the project, if any. */
+function ownRecord(
   caller: CallerSession | undefined,
   project: Project,
-  memberships: ProjectMembership[],
-): boolean {
-  if (!caller) return false;
-  if (project.maintainerId === caller.id) return true;
-  return memberships.some((m) => m.personSlug === caller.slug && m.isMaintainer);
+  memberships: readonly ProjectMembership[],
+): ProjectMembership | undefined {
+  if (!caller) return undefined;
+  return memberships.find((m) => m.projectSlug === project.slug && m.personSlug === caller.slug);
 }
 
-function isMemberOf(
+/** `project-admin` (specs/behaviors/authorization.md): a member record with `isAdmin`. */
+function isProjectAdminOf(
   caller: CallerSession | undefined,
-  projectSlug: string,
-  memberships: ProjectMembership[],
+  project: Project,
+  memberships: readonly ProjectMembership[],
 ): boolean {
-  if (!caller) return false;
-  return memberships.some((m) => m.projectSlug === projectSlug && m.personSlug === caller.slug);
+  const own = ownRecord(caller, project, memberships);
+  return own?.state === 'member' && own.isAdmin;
+}
+
+/** Facts the permission hints need beyond the records themselves. */
+export interface ProjectPermissionContext {
+  /** The project has an active admin (project-membership.md → Applying). */
+  readonly hasActiveAdmin?: boolean;
+  /** The caller is an agent account, which never follows or applies. */
+  readonly callerIsAgent?: boolean;
+  /** A re-apply wait is running for the caller. */
+  readonly reapplyWaitRunning?: boolean;
 }
 
 export function computeProjectPermissions(
   caller: CallerSession | undefined,
   project: Project,
-  memberships: ProjectMembership[],
+  memberships: readonly ProjectMembership[],
+  ctx: ProjectPermissionContext = {},
 ): ProjectPermissions {
   const staff = isStaff(caller);
-  const maintainer = isMaintainerOf(caller, project, memberships);
-  const member = isMemberOf(caller, project.slug, memberships);
+  const admin = isProjectAdminOf(caller, project, memberships);
+  const own = ownRecord(caller, project, memberships);
+  const member = own?.state === 'member';
   const authenticated = caller !== undefined;
+  const personal = authenticated && !ctx.callerIsAgent && !project.deletedAt;
 
   return {
-    canEdit: maintainer || staff,
-    canManageMembers: maintainer || staff,
+    canEdit: admin || staff,
+    canManageMembers: admin || staff,
+    canReviewApplications: admin || staff,
+    canFollow: personal && own === undefined,
+    canApply:
+      personal &&
+      own?.state !== 'applicant' &&
+      own?.state !== 'member' &&
+      ctx.hasActiveAdmin === true &&
+      ctx.reapplyWaitRunning !== true,
     canPostUpdate: member || staff,
     canLogBuzz: authenticated,
-    canPostHelpWanted: maintainer || staff,
+    canPostHelpWanted: admin || staff,
     canDelete: staff,
   };
 }
@@ -203,7 +228,7 @@ export function computeHelpWantedPermissions(
   alreadyExpressedInterest: boolean,
 ): HelpWantedPermissions {
   const staff = isStaff(caller);
-  const maintainer = isMaintainerOf(caller, project, memberships);
+  const maintainer = isProjectAdminOf(caller, project, memberships);
   const isPoster = caller !== undefined && caller.id === role.postedById;
   const authenticated = caller !== undefined;
 

@@ -1,60 +1,57 @@
 /**
- * Project membership routes (writes only):
+ * Project membership routes (specs/api/projects-members.md):
  *   POST   /api/projects/:slug/members
  *   PATCH  /api/projects/:slug/members/:personSlug
  *   DELETE /api/projects/:slug/members/:personSlug
- *   POST   /api/projects/:slug/members/join
  *   POST   /api/projects/:slug/members/leave
+ *   POST   /api/projects/:slug/members/join      (410: removed)
  */
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { ProjectMembership } from '@cfp/shared/schemas';
 import { ok } from '../lib/response.js';
+import { GoneError } from '../lib/errors.js';
 import { buildTransactionOptions } from '../store/commit-meta.js';
 import { personBySlug } from '../store/memory/state.js';
+import { serializeProjectMembership } from '../services/serializers/project.js';
+import { hasDeliverableEmail, isProjectAdmin } from '../services/memberships.js';
+import type { MembershipPatch } from '../services/project-membership.write.js';
 
-interface MembershipResponseShape {
-  readonly id: string;
-  readonly projectSlug: string;
-  readonly person: { slug: string; fullName: string; avatarUrl: string | null };
-  readonly role: string | null;
-  readonly isMaintainer: boolean;
-  readonly joinedAt: string;
-}
-
-function serializeMembership(
-  m: { id: string; role?: string | null; isMaintainer: boolean; joinedAt: string },
-  projectSlug: string,
-  person: { slug: string; fullName: string; avatarKey?: string | null },
-): MembershipResponseShape {
-  return {
-    id: m.id,
-    projectSlug,
-    person: {
-      slug: person.slug,
-      fullName: person.fullName,
-      avatarUrl: person.avatarKey ? `/api/attachments/${person.avatarKey}` : null,
-    },
-    role: m.role ?? null,
-    isMaintainer: m.isMaintainer,
-    joinedAt: m.joinedAt,
-  };
-}
+const SLUG_PARAMS = {
+  type: 'object',
+  properties: { slug: { type: 'string' }, personSlug: { type: 'string' } },
+  required: ['slug', 'personSlug'],
+} as const;
 
 export async function projectMembershipRoutes(fastify: FastifyInstance): Promise<void> {
-  // POST /api/projects/:slug/members
+  /** `via` is shown only to project admins and staff. */
+  const canSeeVia = (request: FastifyRequest, projectSlug: string): boolean => {
+    const level = request.session.accountLevel;
+    if (level === 'staff' || level === 'administrator') return true;
+    const slug = request.session.person?.slug;
+    return slug !== undefined && isProjectAdmin(fastify.inMemoryState, projectSlug, slug);
+  };
+  const respond = (m: ProjectMembership, showVia: boolean) =>
+    ok(serializeProjectMembership(m, personBySlug(fastify.inMemoryState, m.personSlug), { showVia }));
+
+  // POST /api/projects/:slug/members — add
   fastify.post('/api/projects/:slug/members', {
     schema: {
       tags: ['project-memberships'],
-      summary: 'Add a member',
+      summary: 'Add a person as a member, at once',
       params: { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] },
       body: {
         type: 'object',
-        properties: { personSlug: { type: 'string' }, role: { type: ['string', 'null'] } },
+        properties: {
+          personSlug: { type: 'string' },
+          role: { type: ['string', 'null'] },
+          isAdmin: { type: 'boolean' },
+        },
         required: ['personSlug'],
       },
     },
   }, async (request, reply) => {
     const { slug } = request.params as { slug: string };
-    const body = request.body as { personSlug: string; role?: string | null };
+    const body = request.body as { personSlug: string; role?: string | null; isAdmin?: boolean };
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,
@@ -63,37 +60,55 @@ export async function projectMembershipRoutes(fastify: FastifyInstance): Promise
         subjectSlug: `${slug}/${body.personSlug}`,
         responseCode: 201,
       }),
-      async (tx) =>
-        fastify.services.projectMembershipsWrite.add(tx, slug, body, request.session),
+      async (tx) => fastify.services.projectMembershipsWrite.add(tx, slug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    const person = personBySlug(fastify.inMemoryState, result.value.membership.personSlug)!;
+
+    // The added person hears about it: fire-and-forget, address read at send time.
+    const { person, project } = result.value;
+    const addedByName = request.session.person?.fullName ?? 'A project admin';
+    void (async () => {
+      const profile = await fastify.store.private.getProfile(person.id);
+      if (!profile || !hasDeliverableEmail(profile)) {
+        fastify.log.info({ project: project.slug, person: person.slug }, 'member added: no deliverable email; skipped');
+        return;
+      }
+      await fastify.notifier.notifyMemberAdded({
+        email: profile.email,
+        fullName: person.fullName,
+        projectTitle: project.title,
+        projectSlug: project.slug,
+        addedByName,
+      });
+    })().catch((err: unknown) => fastify.log.error({ err }, 'member added notification failed'));
+
     reply.code(201);
-    return ok(serializeMembership(result.value.membership, slug, person));
+    return respond(result.value.membership, true);
   });
 
-  // PATCH /api/projects/:slug/members/:personSlug
+  // PATCH /api/projects/:slug/members/:personSlug — promote / demote / update
   fastify.patch('/api/projects/:slug/members/:personSlug', {
     schema: {
       tags: ['project-memberships'],
-      summary: 'Update a membership role',
-      params: {
-        type: 'object',
-        properties: { slug: { type: 'string' }, personSlug: { type: 'string' } },
-        required: ['slug', 'personSlug'],
-      },
+      summary: 'Update a member: role, admin flag',
+      params: SLUG_PARAMS,
       body: {
         type: 'object',
-        properties: { role: { type: ['string', 'null'] } },
+        properties: {
+          role: { type: ['string', 'null'] },
+          isAdmin: { type: 'boolean' },
+          confirmLastAdmin: { type: 'boolean' },
+        },
       },
     },
   }, async (request) => {
     const { slug, personSlug } = request.params as { slug: string; personSlug: string };
-    const body = (request.body ?? {}) as { role?: string | null };
+    const body = (request.body ?? {}) as MembershipPatch;
+    const transition = fastify.services.projectMembershipsWrite.patchTransition(slug, personSlug, body);
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,
-        action: 'project-membership.update',
+        action: `project-membership.${transition}`,
         subjectType: 'project-membership',
         subjectSlug: `${slug}/${personSlug}`,
         responseCode: 200,
@@ -102,23 +117,23 @@ export async function projectMembershipRoutes(fastify: FastifyInstance): Promise
         fastify.services.projectMembershipsWrite.update(tx, slug, personSlug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    const person = personBySlug(fastify.inMemoryState, result.value.membership.personSlug)!;
-    return ok(serializeMembership(result.value.membership, slug, person));
+    return respond(result.value.membership, canSeeVia(request, slug));
   });
 
-  // DELETE /api/projects/:slug/members/:personSlug
+  // DELETE /api/projects/:slug/members/:personSlug — remove
   fastify.delete('/api/projects/:slug/members/:personSlug', {
     schema: {
       tags: ['project-memberships'],
-      summary: 'Remove a member',
-      params: {
+      summary: 'Remove a member (deletes the record)',
+      params: SLUG_PARAMS,
+      querystring: {
         type: 'object',
-        properties: { slug: { type: 'string' }, personSlug: { type: 'string' } },
-        required: ['slug', 'personSlug'],
+        properties: { confirmLastAdmin: { type: 'boolean' } },
       },
     },
   }, async (request, reply) => {
     const { slug, personSlug } = request.params as { slug: string; personSlug: string };
+    const { confirmLastAdmin } = (request.query ?? {}) as { confirmLastAdmin?: boolean };
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,
@@ -128,59 +143,59 @@ export async function projectMembershipRoutes(fastify: FastifyInstance): Promise
         responseCode: 204,
       }),
       async (tx) =>
-        fastify.services.projectMembershipsWrite.remove(tx, slug, personSlug, request.session),
+        fastify.services.projectMembershipsWrite.remove(tx, slug, personSlug, { confirmLastAdmin }, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
     return reply.code(204).send();
   });
 
-  // POST /api/projects/:slug/members/join
+  // POST /api/projects/:slug/members/join — removed: membership comes from an
+  // accepted application or an admin's add. Answers 410 for one release;
+  // remove this handler in the release after next, so the path 404s.
   fastify.post('/api/projects/:slug/members/join', {
     schema: {
       tags: ['project-memberships'],
-      summary: 'Join the project as the current user',
+      summary: 'Removed: apply to join instead',
       params: { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] },
     },
-  }, async (request, reply) => {
-    const { slug } = request.params as { slug: string };
-    const result = await fastify.store.transact(
-      buildTransactionOptions({
-        request,
-        action: 'project-membership.join',
-        subjectType: 'project-membership',
-        subjectSlug: slug,
-        responseCode: 201,
-      }),
-      async (tx) =>
-        fastify.services.projectMembershipsWrite.join(tx, slug, request.session),
+  }, async () => {
+    throw new GoneError(
+      'Open join is gone: apply to the project, or ask one of its admins to add you',
+      'join_removed',
     );
-    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    const person = personBySlug(fastify.inMemoryState, result.value.membership.personSlug)!;
-    reply.code(201);
-    return ok(serializeMembership(result.value.membership, slug, person));
   });
 
-  // POST /api/projects/:slug/members/leave
+  // POST /api/projects/:slug/members/leave — member → follower, or deleted
   fastify.post('/api/projects/:slug/members/leave', {
     schema: {
       tags: ['project-memberships'],
       summary: 'Leave the project',
       params: { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] },
+      body: {
+        type: ['object', 'null'],
+        properties: {
+          alsoUnfollow: { type: 'boolean' },
+          confirmLastAdmin: { type: 'boolean' },
+        },
+      },
     },
   }, async (request, reply) => {
     const { slug } = request.params as { slug: string };
+    const body = (request.body ?? {}) as { alsoUnfollow?: boolean; confirmLastAdmin?: boolean };
+    const code = body.alsoUnfollow === true ? 204 : 200;
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,
         action: 'project-membership.leave',
         subjectType: 'project-membership',
-        subjectSlug: slug,
-        responseCode: 204,
+        subjectSlug: `${slug}/${request.session.person?.slug ?? 'anon'}`,
+        responseCode: code,
       }),
-      async (tx) =>
-        fastify.services.projectMembershipsWrite.leave(tx, slug, request.session),
+      async (tx) => fastify.services.projectMembershipsWrite.leave(tx, slug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return reply.code(204).send();
+    const m = result.value.membership;
+    if (!m) return reply.code(204).send();
+    return ok({ state: m.state, muted: m.muted === true, followedAt: m.followedAt });
   });
 }

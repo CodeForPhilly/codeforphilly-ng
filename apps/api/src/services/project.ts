@@ -4,6 +4,8 @@
 import type { HelpWantedRole, Person, Project, ProjectMembership, Tag } from '@cfp/shared/schemas';
 import type { InMemoryState } from '../store/memory/state.js';
 import type { FtsEngine } from '../store/fts.js';
+import type { PrivateStore } from '../store/private/interface.js';
+import { hasActiveAdmin, isProjectAdmin, membersOfProject, membershipOf } from './memberships.js';
 import { computeProjectFacets, type ProjectFacets } from '../store/memory/facets.js';
 import type { CallerSession } from './permissions.js';
 import { computeProjectPermissions } from './permissions.js';
@@ -12,6 +14,7 @@ import {
   serializeProjectListItem,
   type ProjectDetail,
   type ProjectListItem,
+  type ProjectViewer,
 } from './serializers/project.js';
 
 export interface ProjectListOptions {
@@ -19,7 +22,8 @@ export interface ProjectListOptions {
   readonly stage?: string;
   readonly stageIn?: string[];
   readonly tag?: string[];
-  readonly maintainer?: string;
+  /** Person slug: projects where they are an admin (`maintainer` is the route's alias). */
+  readonly admin?: string;
   readonly memberSlug?: string;
   readonly helpWanted?: boolean;
   readonly featured?: boolean;
@@ -89,10 +93,12 @@ function compareProjects(
 export class ProjectService {
   readonly #state: InMemoryState;
   readonly #fts: FtsEngine;
+  readonly #privateStore: PrivateStore | undefined;
 
-  constructor(state: InMemoryState, fts: FtsEngine) {
+  constructor(state: InMemoryState, fts: FtsEngine, privateStore?: PrivateStore) {
     this.#state = state;
     this.#fts = fts;
+    this.#privateStore = privateStore;
   }
 
   list(opts: ProjectListOptions): ProjectListResult | { error: 'invalid_sort' | 'invalid_filter' } {
@@ -110,16 +116,6 @@ export class ProjectService {
       if (!opts.sort) ftsRank = new Map(slugs.map((slug, i) => [slug, i]));
     }
 
-    let memberPersonId: string | undefined;
-    if (opts.memberSlug) {
-      memberPersonId = this.#state.personIdBySlug.get(opts.memberSlug);
-      // Empty match below if memberPersonId is undefined — predicate returns false.
-    }
-
-    let maintainerPersonId: string | undefined;
-    if (opts.maintainer) {
-      maintainerPersonId = this.#state.personIdBySlug.get(opts.maintainer);
-    }
 
     // Tag filters grouped by namespace. OR within namespace, AND across
     // namespaces (per specs/api/projects.md). Unknown handles are dropped
@@ -185,7 +181,7 @@ export class ProjectService {
           if (stageInSet && !stageInSet.has(p.stage)) return false;
         }
         if (opts.featured !== undefined && p.featured !== opts.featured) return false;
-        if (opts.maintainer && p.maintainerId !== maintainerPersonId) return false;
+        if (opts.admin && !isProjectAdmin(this.#state, p.slug, opts.admin)) return false;
 
         // Tag predicate — for each namespace's filter set the project must
         // include at least one matching tag (OR within namespace). Across
@@ -206,18 +202,8 @@ export class ProjectService {
           }
         }
 
-        if (opts.memberSlug) {
-          if (!memberPersonId) return false;
-          const personMemberships = this.#state.membershipsByPerson.get(opts.memberSlug);
-          if (!personMemberships) return false;
-          let found = false;
-          for (const mId of personMemberships) {
-            if (this.#state.projectMemberships.get(mId)?.projectSlug === p.slug) {
-              found = true;
-              break;
-            }
-          }
-          if (!found) return false;
+        if (opts.memberSlug && membershipOf(this.#state, p.slug, opts.memberSlug)?.state !== 'member') {
+          return false;
         }
 
         if (opts.helpWanted) {
@@ -271,7 +257,7 @@ export class ProjectService {
     return { items, totalItems, facets };
   }
 
-  get(slug: string, caller?: CallerSession): ProjectDetail | null {
+  async get(slug: string, caller?: CallerSession): Promise<ProjectDetail | null> {
     const projectId = this.#state.projectIdBySlug.get(slug);
     if (!projectId) return null;
     const project = this.#state.projects.get(projectId);
@@ -281,11 +267,12 @@ export class ProjectService {
       caller?.accountLevel === 'staff' || caller?.accountLevel === 'administrator';
     if (project.deletedAt && !isStaff) return null;
 
-    const memberships = this.#getMembershipsForProject(project.slug);
+    const allRecords = this.#getMembershipsForProject(project.slug);
+    const memberships = allRecords.filter((m) => m.state === 'member');
     const memberPeople = this.#getPeopleForMemberships(memberships);
-    const maintainer = project.maintainerId
-      ? (this.#state.people.get(project.maintainerId) ?? null)
-      : null;
+    const activeAdmin = this.#privateStore
+      ? await hasActiveAdmin(this.#state, this.#privateStore, project.slug)
+      : false;
 
     const openHelpWantedRoles = this.#getOpenHelpWantedRoles(project.slug);
     const helpWantedTags = this.#getHelpWantedTags(openHelpWantedRoles.map((r) => r.id));
@@ -295,12 +282,18 @@ export class ProjectService {
     const updateCount = this.#state.updatesByProject.get(project.slug)?.size ?? 0;
     const buzzCount = this.#state.buzzByProject.get(project.slug)?.size ?? 0;
 
-    const permissions = computeProjectPermissions(caller, project, memberships);
+    const permissions = computeProjectPermissions(caller, project, allRecords);
+    const own = caller ? allRecords.find((m) => m.personSlug === caller.slug) : undefined;
+    const viewer: ProjectViewer | null = own
+      ? { state: own.state, isAdmin: own.isAdmin === true, muted: own.muted === true, application: null, reapplyAfter: null }
+      : null;
 
     return serializeProjectDetail(project, {
-      maintainer,
       memberships,
       memberPeople,
+      showVia: permissions.canManageMembers,
+      hasActiveAdmin: activeAdmin,
+      viewer,
       openHelpWantedRoles,
       helpWantedTags,
       tags: projectTags,
@@ -332,11 +325,8 @@ export class ProjectService {
   }
 
   #serializeListItem(project: Project): ProjectListItem {
-    const memberships = this.#getMembershipsForProject(project.slug);
+    const memberships = membersOfProject(this.#state, project.slug);
     const memberPeople = this.#getPeopleForMemberships(memberships);
-    const maintainer = project.maintainerId
-      ? (this.#state.people.get(project.maintainerId) ?? null)
-      : null;
 
     const openHelpWantedCount = [...(this.#state.helpWantedByProject.get(project.slug) ?? [])]
       .filter((rId) => this.#state.helpWantedRoles.get(rId)?.status === 'open').length;
@@ -346,7 +336,6 @@ export class ProjectService {
       .filter((ta): ta is NonNullable<typeof ta> => ta !== undefined);
 
     return serializeProjectListItem(project, {
-      maintainer,
       memberships,
       memberPeople,
       openHelpWantedCount,

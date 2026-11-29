@@ -23,7 +23,10 @@ export interface PersonListItem {
   readonly fullName: string;
   readonly avatarUrl: string | null;
   readonly bioExcerpt: string;
+  /** Projects where the person's record is `state = member`. */
   readonly memberOfCount: number;
+  /** Of those, the ones where they are an admin. */
+  readonly adminOfCount: number;
   readonly tags: TagItem[];
   readonly createdAt: string;
 }
@@ -35,7 +38,7 @@ export interface PersonMembershipSummary {
     readonly stage: string;
   };
   readonly role: string | null;
-  readonly isMaintainer: boolean;
+  readonly isAdmin: boolean;
   readonly joinedAt: string;
 }
 
@@ -77,6 +80,7 @@ export function serializePersonListItem(
   person: Person,
   opts: {
     memberOfCount: number;
+    adminOfCount: number;
     tagAssignments: TagAssignment[];
     allTags: Map<string, Tag>;
   },
@@ -96,6 +100,7 @@ export function serializePersonListItem(
     avatarUrl: person.avatarKey ? `/api/attachments/${person.avatarKey}` : null,
     bioExcerpt,
     memberOfCount: opts.memberOfCount,
+    adminOfCount: opts.adminOfCount,
     tags: personTags.map((t) => ({ namespace: t.namespace, slug: t.slug, title: t.title })),
     createdAt: person.createdAt,
   };
@@ -142,8 +147,8 @@ export function serializePersonDetail(
         stage: project?.stage ?? 'commenting',
       },
       role: m.role ?? null,
-      isMaintainer: m.isMaintainer,
-      joinedAt: m.joinedAt,
+      isAdmin: m.isAdmin,
+      joinedAt: m.joinedAt ?? m.createdAt,
     };
   });
 

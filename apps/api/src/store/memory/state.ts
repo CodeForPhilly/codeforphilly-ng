@@ -75,6 +75,12 @@ export interface InMemoryState {
   membershipsByProject: Map<string, Set<string>>;
   /** personSlug → Set<membershipId> */
   membershipsByPerson: Map<string, Set<string>>;
+  /**
+   * projectSlug → Set<personSlug> of `member` records with `isAdmin`
+   * (specs/data-model.md → ProjectMembership): authorization and the
+   * active-admin check.
+   */
+  adminsByProject: Map<string, Set<string>>;
 
   /** projectSlug → Set<updateId> */
   updatesByProject: Map<string, Set<string>>;
@@ -238,6 +244,7 @@ export function createEmptyState(): InMemoryState {
     tagIdByHandle: new Map(),
     membershipsByProject: new Map(),
     membershipsByPerson: new Map(),
+    adminsByProject: new Map(),
     updatesByProject: new Map(),
     updateByProjectAndNumber: new Map(),
     buzzByProject: new Map(),
@@ -380,6 +387,7 @@ export function indexMembership(state: InMemoryState, m: ProjectMembership): voi
   state.projectMemberships.set(m.id, m);
   addToSet(state.membershipsByProject, m.projectSlug, m.id);
   addToSet(state.membershipsByPerson, m.personSlug, m.id);
+  if (m.state === 'member' && m.isAdmin) addToSet(state.adminsByProject, m.projectSlug, m.personSlug);
 }
 
 /** Add or replace a project update and update secondary indices. */
@@ -519,6 +527,7 @@ export function unindexMembership(state: InMemoryState, m: ProjectMembership): v
   state.projectMemberships.delete(m.id);
   removeFromSet(state.membershipsByProject, m.projectSlug, m.id);
   removeFromSet(state.membershipsByPerson, m.personSlug, m.id);
+  if (m.state === 'member' && m.isAdmin) removeFromSet(state.adminsByProject, m.projectSlug, m.personSlug);
 }
 
 export function unindexProjectUpdate(state: InMemoryState, update: ProjectUpdate): void {
