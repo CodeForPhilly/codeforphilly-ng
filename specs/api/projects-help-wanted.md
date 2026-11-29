@@ -168,7 +168,14 @@ Cross-project browse of open roles. Used by the `/help-wanted` screen.
     "canFill": false,
     "canClose": false
   },
+  "viewer": {                       // the caller's standing, for the card's button; null when signed out
+    "state": "follower" | "applicant" | "member" | null,
+    "appliedForThis": false        // an open application of the caller's selects this role
+  } | null,
+  "projectHasActiveAdmin": true,
   "createdAt": "...",
   "updatedAt": "..."
 }
 ```
+
+The card's action ([help-wanted-roles.md → Display rules](../behaviors/help-wanted-roles.md#display-rules-across-screens)) follows from these: signed out → "Sign in to apply"; `viewer.state = member` → "Member"; `viewer.appliedForThis` → "Application sent ✓"; `projectHasActiveAdmin = false` → "Not taking applications"; `permissions.canApply` → "Apply". `canApply` is the project's `canApply` for the caller and the role being `open`.
