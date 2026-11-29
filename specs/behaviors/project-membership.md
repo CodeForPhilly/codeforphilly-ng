@@ -232,7 +232,6 @@ moves every record to this model in one commit:
 - A project whose `maintainerId` names a person with no membership gets no
   membership from it; if no other admin results, the project has no admin
   until staff add one.
-- The `help-wanted-interest` sheet is dropped, with any records it holds.
 
 Staff keep every project-admin power on every project, so a project with no
 admin can be given one from its Manage Members panel by staff.
