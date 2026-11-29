@@ -32,14 +32,16 @@ Authorization rules in endpoint and screen specs use these markers. The vocabula
 | `public` | Always passes. |
 | `user` | Session is valid and not revoked. `accountLevel != anonymous`. |
 | `self` | The current user matches the resource owner (their own profile, their own session, their own membership). |
-| `member` | Current user has a `ProjectMembership` record for the target project. |
-| `maintainer` | Current user is the project's `maintainerId` (or equivalent `isMaintainer = true` on their membership). |
+| `member` | Current user has a `ProjectMembership` record for the target project with `state = member`. A follower or applicant record does not satisfy it. |
+| `project-admin` | Current user has a `member` record for the target project with `isAdmin = true` ([project-membership.md](project-membership.md)). Not to be confused with the `administrator` account level. |
 | `poster` / `author` | Current user authored the resource (a buzz item, an update, a help-wanted role). |
 | `staff` | `accountLevel ∈ {staff, administrator}`. |
 | `administrator` | `accountLevel = administrator`. |
 | `agent:<scope>` | The request carries an active [agent grant](#agent-grants) that includes `<scope>`. |
 
-When multiple markers separated by `|` are listed (`maintainer | staff`), any one satisfying suffices.
+When multiple markers separated by `|` are listed (`project-admin | staff`), any one satisfying suffices.
+
+Staff hold every project-admin power on every project. A staff action on a project where they are not an admin carries the usual `Actor-Account-Level` trailer, so it stays auditable.
 
 ## Permission hints in responses
 
@@ -56,7 +58,7 @@ Detail endpoints (e.g., `GET /api/projects/:slug`) return a `permissions` object
 
 The hint is **not authoritative**. Every mutation endpoint re-evaluates the rule. A client that lies to itself ("set canEdit to true") can't bypass anything.
 
-`alreadyExpressedInterest` and similar "state about the caller" fields appear alongside `canX` flags when relevant.
+"State about the caller" fields appear alongside `canX` flags when relevant — for example the caller's own membership on a project (`viewer.state`, `viewer.reapplyAfter`; [api/projects.md](../api/projects.md#project-shape)).
 
 ## Session model — stateless JWTs
 
@@ -147,10 +149,16 @@ session, a browser sign-in, or staff powers.
   broken token is loud. A request with both a grant and a session cookie is
   refused the same way.
 - **What it satisfies.** Only `agent:<scope>` markers for its own scopes. For
-  every other marker — `user`, `self`, `staff`, and the optional-session
-  behaviour of `public` reads — the caller is anonymous. A grant cannot edit a
-  profile, join a project, refresh into a cookie session, or reach any endpoint
-  that does not name its scope.
+  every other marker — `user`, `self`, `member`, `project-admin`, `staff`, and
+  the optional-session behaviour of `public` reads — the caller is anonymous.
+  A grant cannot edit a profile, follow or apply to a project, refresh into a
+  cookie session, or reach any endpoint that does not name its scope.
+- **Acting for a person: one narrow exception.** A grant never acts as a
+  person, with one exception: `projects:applications:decide` lets an agent
+  record a project admin's **accept** or **close** of one application on that
+  admin's behalf ([On behalf of a project admin](#on-behalf-of-a-project-admin)).
+  No other scope acts for anyone, and no future scope does so without its own
+  spec change naming the one action it covers.
 - **Who it is.** The request's `person` is the agent account, so commits are
   authored by it and self-checks (no voting on yourself) apply. The commit adds
   `Actor-Kind: agent` and `Grant-Id: <id>` ([storage.md](storage.md#commit-message-shape)).
@@ -167,6 +175,40 @@ session, a browser sign-in, or staff powers.
 - **Secret handling.** The token is shown once at mint and never stored,
   logged (the `authorization` header is redacted from request logs), or written
   to either data store; only its hash is kept, in the private store.
+
+### On behalf of a project admin
+
+Project admins may answer an application in Slack, through the ops bot,
+rather than on the site. The site lets the bot record that answer only when
+it can name a person who could have made it themselves:
+
+- **Who is named.** The request names the deciding person by their Slack user
+  id. The site resolves it through the verified link on that person's private
+  profile ([api/slack-link.md](../api/slack-link.md)); an id with no link is
+  refused. A self-typed `slackHandle` never counts.
+- **What is checked.** The named person must, at that moment, satisfy
+  `project-admin` for the application's project and not be deactivated. Staff
+  powers do not carry over: a staff member who is not an admin of the project
+  decides on the site, not through an agent.
+- **What it reaches.** Accept or close of an open application, nothing else
+  — not adding, removing or promoting members, not editing needs or the
+  project. The grant must also hold `projects:applications:read` and
+  `slack:link`.
+- **Both names on the record.** The commit is authored by the agent account
+  with `Actor-Kind: agent`, `Grant-Id: <id>` and `On-Behalf-Of: <admin slug>`;
+  the record stores `decidedById` (the admin), `decidedVia = agent` and
+  `agentGrantId`. `git log --grep='^On-Behalf-Of: '` lists every such act.
+- **The admin hears about it.** The site emails the named admin a
+  confirmation of each decision recorded for them, so a decision they did not
+  make surfaces at once. Accepting is undone by removing the member; a close
+  is undone by any admin adding the person directly, which no re-apply wait
+  blocks.
+- **Limits.** At most 30 decisions per agent in any rolling 24 hours
+  (`429 rate_limited`).
+
+The site cannot see the Slack conversation. That the admin really said so is
+the agent's duty, and the bot's operators answer for it; revoking the grant
+stops it at once.
 
 Why not a staff account with a long-lived session: the session JWT lives in
 cookies minted by a browser sign-in, its refresh token is not rotated, and it
@@ -194,7 +236,8 @@ Staff-relevant actions that get audit attention by virtue of being commits:
 - Account-level changes (admin grants/revokes staff)
 - Project soft-deletes and restores
 - Tag merges and deletions
-- Help-wanted role transitions when performed by staff (not by the project's own maintainer)
+- Help-wanted role transitions and membership changes when performed by staff (not by one of the project's own admins)
+- Decisions an agent recorded on a project admin's behalf (`On-Behalf-Of` trailer)
 - Member removals when performed by staff
 
 Common audit queries:

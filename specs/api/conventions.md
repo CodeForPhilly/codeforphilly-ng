@@ -85,13 +85,13 @@ Per-endpoint auth requirements appear in each endpoint table. The vocabulary:
 | -------- | --------- |
 | `public` | No authentication required. |
 | `user` | Any signed-in person. |
-| `member` | Signed-in person who has a `ProjectMembership` record for the project. |
-| `maintainer` | Signed-in person who is the project's `maintainerId` (or who has `isMaintainer = true` in their `ProjectMembership` record). |
+| `member` | Signed-in person whose `ProjectMembership` record for the project has `state = member`. |
+| `project-admin` | Signed-in person with a `member` record on the project that has `isAdmin = true`. |
 | `staff` | `accountLevel` ∈ `{staff, administrator}`. |
 | `administrator` | `accountLevel = administrator`. |
 | `self` | The acting person matches the resource's owner (e.g., editing your own profile). |
 
-When multiple are listed (`maintainer | staff`), any one suffices. Cross-cutting rules in [behaviors/authorization.md](../behaviors/authorization.md).
+When multiple are listed (`project-admin | staff`), any one suffices. Cross-cutting rules in [behaviors/authorization.md](../behaviors/authorization.md).
 
 ## Pagination
 
