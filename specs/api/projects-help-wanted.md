@@ -1,18 +1,19 @@
 # API: Project Help-Wanted Roles
 
-Specific volunteer asks posted by project maintainers — the new feature in v1. See [data-model.md](../data-model.md#helpwantedrole) and [behaviors/help-wanted-roles.md](../behaviors/help-wanted-roles.md).
+Specific volunteer asks — **needs** — posted by project admins. People apply to a project selecting one or more open needs ([projects-applications.md](projects-applications.md)). See [data-model.md](../data-model.md#helpwantedrole) and [behaviors/help-wanted-roles.md](../behaviors/help-wanted-roles.md).
 
 ## Endpoints
 
 | Method | Path | Auth | Summary |
 | ------ | ---- | ---- | ------- |
 | `GET` | `/api/projects/:slug/help-wanted` | public | List a project's help-wanted roles (open and closed). |
-| `POST` | `/api/projects/:slug/help-wanted` | maintainer \| staff | Post a new role. |
-| `PATCH` | `/api/projects/:slug/help-wanted/:roleId` | poster \| maintainer \| staff | Edit a role. |
-| `POST` | `/api/projects/:slug/help-wanted/:roleId/express-interest` | user | Express interest in a role (notifies the maintainer). |
-| `POST` | `/api/projects/:slug/help-wanted/:roleId/fill` | maintainer \| staff | Mark as filled, optionally by a specific person. |
-| `POST` | `/api/projects/:slug/help-wanted/:roleId/close` | maintainer \| staff | Close without filling (cancelled, expired). |
-| `POST` | `/api/projects/:slug/help-wanted/:roleId/reopen` | maintainer \| staff | Reopen a previously filled/closed role. |
+| `POST` | `/api/projects/:slug/help-wanted` | project-admin \| staff | Post a new role. |
+| `PATCH` | `/api/projects/:slug/help-wanted/:roleId` | project-admin \| staff | Edit a role. |
+| `POST` | `/api/projects/:slug/help-wanted/:roleId/fill` | project-admin \| staff | Mark as filled, by zero or more people. |
+| `POST` | `/api/projects/:slug/help-wanted/:roleId/close` | project-admin \| staff | Close without filling (cancelled, no longer needed). |
+| `POST` | `/api/projects/:slug/help-wanted/:roleId/reopen` | project-admin \| staff | Reopen a previously filled/closed role. |
+
+"Express interest" is gone: a person interested in a need applies to the project with that need selected. `POST …/express-interest` answers `410 gone` for one release, then `404`. A poster who is no longer an admin can no longer edit their role.
 | `GET` | `/api/help-wanted` | public | Cross-project browse of open roles. |
 
 ## GET /api/projects/:slug/help-wanted
@@ -40,6 +41,7 @@ Specific volunteer asks posted by project maintainers — the new feature in v1.
   "title": "React developer for admin dashboard",
   "description": "Markdown details on what we need.",
   "commitmentHoursPerWeek": 4,
+  "detailsUrl": "https://github.com/example/repo/issues?q=label%3Afrontend",
   "tags": {
     "tech": ["react", "typescript"]
   }
@@ -51,6 +53,7 @@ Specific volunteer asks posted by project maintainers — the new feature in v1.
 | title | yes | 1–120 chars. |
 | description | yes | Markdown. 1–4,000 chars. |
 | commitmentHoursPerWeek | no | Int ≥ 0. 0 means flexible/unspecified. |
+| detailsUrl | no | HTTPS URL to task-level detail. |
 | tags | no | Same shape as projects. Tags are scoped via `taggableType = 'help_wanted_role'`. |
 
 ### Response — 201
@@ -59,9 +62,11 @@ Specific volunteer asks posted by project maintainers — the new feature in v1.
 { "success": true, "data": HelpWantedRole }
 ```
 
+Applications may select only `open` roles. An open application that selected a role keeps the id after the role closes; the Applications screen shows the role's current status.
+
 ## PATCH /api/projects/:slug/help-wanted/:roleId
 
-Editable fields: `title`, `description`, `commitmentHoursPerWeek`, `tags`. Status changes go through the dedicated transition endpoints.
+Editable fields: `title`, `description`, `commitmentHoursPerWeek`, `detailsUrl`, `tags`. Status changes go through the dedicated transition endpoints.
 
 ### Response — 200
 
@@ -69,44 +74,20 @@ Editable fields: `title`, `description`, `commitmentHoursPerWeek`, `tags`. Statu
 { "success": true, "data": HelpWantedRole }
 ```
 
-## POST /api/projects/:slug/help-wanted/:roleId/express-interest
-
-Records that the current user is interested. The maintainer is notified via email and (if configured) a Slack DM. Self-service interest does not change the role's status.
-
-### Request
-
-```json
-{ "message": "Hi! I'd love to help. I've shipped 3 React dashboards before." }
-```
-
-| Field | Required | Notes |
-| ----- | -------- | ----- |
-| message | no | ≤ 2,000 chars plain text. Included in the notification verbatim. |
-
-### Response — 202
-
-```json
-{ "success": true, "data": { "delivered": true } }
-```
-
-### Errors
-
-- `409 conflict` with `error.code = "already_expressed"` — caller has already expressed interest in this role within the last 30 days
-- `409 conflict` with `error.code = "role_not_open"` — role is filled or closed
-
 ## POST /api/projects/:slug/help-wanted/:roleId/fill
 
 ### Request
 
 ```json
-{ "filledBySlug": "newperson" }
+{ "filledBySlugs": ["newperson"], "keepOpen": false }
 ```
 
 | Field | Required | Notes |
 | ----- | -------- | ----- |
-| filledBySlug | no | Person slug. If omitted, role is marked filled without attribution. |
+| filledBySlugs | no | Slugs of the project's **members** who filled it. Omitted or empty marks it filled without attribution. |
+| keepOpen | no | `true` records the people in `filledByIds` but leaves the need `open`, for a need several people can fill. Default `false`. |
 
-Sets `status = 'filled'`, `filledAt = now()`, and (if provided) `filledById`. Also adds `filledBy` as a project member with role `"Help-wanted: <title>"` if they aren't already a member — see [behaviors/help-wanted-roles.md](../behaviors/help-wanted-roles.md).
+Adds the people to `filledByIds` and, unless `keepOpen`, sets `status = 'filled'`, `filledAt = now()`. Filling never adds anyone to the project: a person must already be a member (`422`, `error.code = "not_a_member"` otherwise). To bring someone new in for a need, accept their application with "mark filled", or add them first — see [behaviors/help-wanted-roles.md](../behaviors/help-wanted-roles.md).
 
 ### Response — 200
 
@@ -126,7 +107,7 @@ Sets `status = 'closed'`, `closedAt = now()`. Does not modify project membership
 
 ## POST /api/projects/:slug/help-wanted/:roleId/reopen
 
-Reverts to `status = 'open'`, clears `filledAt`/`filledById`/`closedAt`. Membership added by a previous `fill` is **not** auto-removed.
+Reverts to `status = 'open'`, clears `filledAt`/`filledByIds`/`closedAt`. Memberships are untouched.
 
 ### Response — 200
 
@@ -176,15 +157,14 @@ Cross-project browse of open roles. Used by the `/help-wanted` screen.
   "descriptionHtml": "<p>...</p>",
   "commitmentHoursPerWeek": 4,
   "status": "open",
-  "filledBy": PersonAvatar | null,
+  "detailsUrl": "https://..." | null,
+  "filledBy": [PersonAvatar, ...],
   "filledAt": null,
   "closedAt": null,
   "tags": { "topic": [...], "tech": [...] },
-  "interestCount": 3,
   "permissions": {
     "canEdit": false,
-    "canExpressInterest": true,
-    "alreadyExpressedInterest": false,
+    "canApply": true,
     "canFill": false,
     "canClose": false
   },

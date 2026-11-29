@@ -360,6 +360,7 @@ The `application` table:
 | offer | string nullable | plain text, 1–1,500 chars; required when `roleIds` is empty |
 | submittedAt | iso8601 | |
 | visibleAt | iso8601 | when admins may see it and are notified: `submittedAt`, or the applicant's `createdAt + 24h` if later ([new-account hold](behaviors/project-membership.md#new-account-hold)) |
+| notifiedAt | iso8601 nullable | when admins were emailed about it (at most once) |
 | remindedAt | iso8601 nullable | when the 14-day reminder went to admins |
 | decidedById | uuid nullable | references people.id — the project admin or staff member who accepted or closed it; absent when the applicant or the site closed it |
 | decidedAt | iso8601 nullable | |
