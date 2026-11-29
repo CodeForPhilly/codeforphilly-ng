@@ -635,19 +635,17 @@ describe('Deactivated person reference placeholder', () => {
     await privateStore.cleanup();
   });
 
-  it('deactivated person reference in project membership shows placeholder', async () => {
+  it('a deactivated member is left out of the public member list (a membership is not content)', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/projects/test-project' });
     expect(res.statusCode).toBe(200);
 
     type MemberShape = { person: { slug: string | null; fullName: string; deactivated?: boolean } };
-    const body = res.json<{ data: { memberships: MemberShape[] } }>();
+    const body = res.json<{ data: { memberships: MemberShape[]; counts: { members: number } } }>();
 
-    // alice should appear as "Deactivated user" placeholder
-    const placeholder = body.data.memberships.find(
-      (m) => m.person.fullName === 'Deactivated user',
-    );
-    expect(placeholder).toBeDefined();
-    expect(placeholder!.person.slug).toBeNull();
-    expect(placeholder!.person.deactivated).toBe(true);
+    // alice is deactivated: no row, no placeholder, not counted
+    // (specs/behaviors/project-membership.md → Spam and deactivated accounts).
+    expect(body.data.memberships.some((m) => m.person.deactivated)).toBe(false);
+    expect(body.data.memberships.some((m) => m.person.slug === 'alice')).toBe(false);
+    expect(body.data.counts.members).toBe(body.data.memberships.length);
   });
 });
