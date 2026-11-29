@@ -43,6 +43,7 @@ import markdownPlugin from './plugins/markdown.js';
 import slugRedirectPlugin from './plugins/slug-redirect.js';
 import legacyRedirectPlugin from './plugins/legacy-redirect.js';
 import eventRemindersPlugin from './plugins/event-reminders.js';
+import applicationSweepPlugin from './plugins/application-sweep.js';
 import spamPurgePlugin from './plugins/spam-purge.js';
 import rateLimitPlugin from './plugins/rate-limit.js';
 import idempotencyPlugin from './plugins/idempotency.js';
@@ -61,6 +62,7 @@ import { helpWantedRoutes } from './routes/projects-help-wanted.js';
 import { eventRoutes } from './routes/events.js';
 import { eventSeriesRoutes } from './routes/event-series.js';
 import { projectMembershipRoutes } from './routes/projects-members.js';
+import { projectApplicationRoutes } from './routes/projects-applications.js';
 import { previewRoutes } from './routes/preview.js';
 import { attachmentRoutes } from './routes/attachments.js';
 import { chatRoutes } from './routes/chat.js';
@@ -163,6 +165,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await fastify.register(slugRedirectPlugin);
   await fastify.register(legacyRedirectPlugin);
   await fastify.register(eventRemindersPlugin);
+  await fastify.register(applicationSweepPlugin);
 
   // ----- 7. Session middleware (JWT auth) -----
   // Before rate-limit and idempotency: all three use onRequest hooks, which run
@@ -214,6 +217,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await fastify.register(eventRoutes);
   await fastify.register(eventSeriesRoutes);
   await fastify.register(projectMembershipRoutes);
+  await fastify.register(projectApplicationRoutes);
   await fastify.register(previewRoutes);
   await fastify.register(attachmentRoutes);
   await fastify.register(chatRoutes);

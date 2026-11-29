@@ -89,6 +89,8 @@ export interface ProjectDetail {
     readonly buzz: number;
     readonly members: number;
     readonly followers: number;
+    /** `null` unless the caller is a project admin or staff. */
+    readonly openApplications: number | null;
   };
   readonly permissions: ProjectPermissions;
   readonly featured: boolean;
@@ -205,6 +207,7 @@ export function serializeProjectDetail(
     memberPeople: Map<string, Person>;
     /** Show each member's `via` (project admins and staff). */
     showVia: boolean;
+    openApplications: number | null;
     followerCount: number;
     hasActiveAdmin: boolean;
     viewer: ProjectViewer | null;
@@ -261,6 +264,7 @@ export function serializeProjectDetail(
       buzz: opts.buzzCount,
       members: opts.memberships.length,
       followers: opts.followerCount,
+      openApplications: opts.openApplications,
     },
     permissions: opts.permissions,
     featured: project.featured,

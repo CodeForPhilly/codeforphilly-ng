@@ -66,9 +66,10 @@ function lastAdminConflict(): ConflictError {
 }
 
 /** The record as a follower: member-only fields cleared, everything else kept. */
-export function asFollower(m: ProjectMembership, now: string): ProjectMembership {
+export function asFollower(m: ProjectMembership, now: string, over: Partial<ProjectMembership> = {}): ProjectMembership {
   return ProjectMembershipSchema.parse({
     ...m,
+    ...over,
     state: 'follower',
     isAdmin: false,
     role: null,

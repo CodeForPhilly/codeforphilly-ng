@@ -6,6 +6,8 @@ import type { InMemoryState } from '../store/memory/state.js';
 import type { FtsEngine } from '../store/fts.js';
 import type { PrivateStore } from '../store/private/interface.js';
 import { followerCount, hasActiveAdmin, isProjectAdmin, membersOfProject, membershipOf } from './memberships.js';
+import { openApplicationCount, reapplyAfter, serializeApplication } from './project-application.js';
+import { isAgentAccount } from '../auth/agent-grant.js';
 import { computeProjectFacets, type ProjectFacets } from '../store/memory/facets.js';
 import type { CallerSession } from './permissions.js';
 import { computeProjectPermissions } from './permissions.js';
@@ -282,16 +284,32 @@ export class ProjectService {
     const updateCount = this.#state.updatesByProject.get(project.slug)?.size ?? 0;
     const buzzCount = this.#state.buzzByProject.get(project.slug)?.size ?? 0;
 
-    const permissions = computeProjectPermissions(caller, project, allRecords);
+    const now = new Date();
     const own = caller ? allRecords.find((m) => m.personSlug === caller.slug) : undefined;
+    const wait = reapplyAfter(own, now);
+    const permissions = computeProjectPermissions(caller, project, allRecords, {
+      hasActiveAdmin: activeAdmin,
+      callerIsAgent: caller ? isAgentAccount(this.#state, caller.slug) : false,
+      reapplyWaitRunning: wait !== null,
+    });
     const viewer: ProjectViewer | null = own
-      ? { state: own.state, isAdmin: own.isAdmin === true, muted: own.muted === true, application: null, reapplyAfter: null }
+      ? {
+          state: own.state,
+          isAdmin: own.isAdmin === true,
+          muted: own.muted === true,
+          // The applicant's own view: without decidedBy.
+          application: own.application
+            ? serializeApplication(this.#state, own.application, { withDecidedBy: false })
+            : null,
+          reapplyAfter: wait,
+        }
       : null;
 
     return serializeProjectDetail(project, {
       memberships,
       memberPeople,
       showVia: permissions.canManageMembers,
+      openApplications: permissions.canReviewApplications ? openApplicationCount(this.#state, project.slug, now) : null,
       followerCount: followerCount(this.#state, project.slug),
       hasActiveAdmin: activeAdmin,
       viewer,
