@@ -473,7 +473,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
                     key={m.id}
                     person={m.person}
                     size={m.isAdmin ? 64 : 48}
-                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isAdmin ? ' · Admin' : ''}`}
+                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isAdmin ? ' · Admin' : ''}${m.person.deactivated ? ' · Deactivated' : ''}`}
                     className={m.isAdmin ? 'ring-2 ring-primary' : ''}
                   />
                 ))}

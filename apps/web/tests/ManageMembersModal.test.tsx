@@ -53,4 +53,20 @@ describe('ManageMembersModal', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove admin: Me Person' }));
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
   });
+
+  it('names a deactivated member, labels them and offers only Remove', () => {
+    const withGone = {
+      ...PROJECT,
+      memberships: [
+        ...PROJECT.memberships,
+        { id: 'm2', projectSlug: 'sample-project', role: 'Designer', isAdmin: false, via: 'legacy', joinedAt: '2026-01-01T00:00:00Z', person: { slug: 'gus', fullName: 'Gus Gone', avatarUrl: null, deactivated: true } },
+      ],
+    } as unknown as ProjectDetail;
+    renderScreen(<ManageMembersModal open onOpenChange={() => {}} project={withGone} />);
+    expect(screen.getAllByText('Gus Gone').length).toBeGreaterThan(0);
+    expect(screen.getByText('Deactivated')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Gus Gone' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make admin: Gus Gone' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit role for Gus Gone' })).not.toBeInTheDocument();
+  });
 });

@@ -150,9 +150,25 @@ export function ManageMembersModal({ open, onOpenChange, project }: ManageMember
                     )}
                   </div>
                   <div className="flex items-center gap-1 flex-wrap justify-end">
-                    {/* Deactivated members: no edit actions available. */}
+                    {/* A deactivated member: the public no longer sees them; admins
+                        see who it is and may only remove the record. */}
                     {m.person.deactivated || !personSlug ? (
-                      <span className="text-xs text-muted-foreground italic">Deactivated</span>
+                      <>
+                        <span className="text-xs rounded-full bg-muted px-1.5 py-0.5 text-muted-foreground">Deactivated</span>
+                        {personSlug && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Remove ${name}`}
+                            onClick={() => handleRemove(personSlug, name, rowKey)}
+                            disabled={busySlug === rowKey}
+                            className="text-destructive hover:text-destructive"
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </>
                     ) : isEditingThisRow ? (
                       <>
                         <Button
