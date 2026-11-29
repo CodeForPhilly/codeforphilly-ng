@@ -64,7 +64,9 @@ describe('scheduled spam purge', () => {
       `id = "01951a3c-0000-7000-8000-c${n}000000cafe"`,
       `projectSlug = "${projectSlug}"`,
       `personSlug = "${personSlug}"`,
-      `isMaintainer = false`,
+      `state = "member"`,
+      `via = "legacy"`,
+      `followedAt = "2026-05-01T00:00:00Z"`,
       `joinedAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -91,7 +93,6 @@ describe('scheduled spam purge', () => {
       `title = "Ring project"`,
       `stage = "commenting"`,
       `createdById = "${ID.ringleader}"`,
-      `maintainerId = "${ID.ringleader}"`,
       `createdAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');

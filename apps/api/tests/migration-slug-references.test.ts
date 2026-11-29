@@ -100,7 +100,7 @@ async function seedOldShape(overrides: Record<string, string | Buffer> = {}): Pr
     {
       'project-memberships/proj/jane.toml': toml({
         id: ID.membership, projectId: ID.project, personId: ID.jane, projectSlug: 'proj', personSlug: 'jane',
-        isMaintainer: true, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
+        state: 'member', isAdmin: true, via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
       }),
       'project-updates/proj/1.toml': toml({
         id: ID.update, projectId: ID.project, projectSlug: 'proj', authorId: ID.jane, body: 'Shipped',
@@ -201,7 +201,7 @@ describe('slug-references migration', () => {
       // still resolves, so the message names the current slug.
       'project-memberships/proj/bob-old.toml': toml({
         id: '01951a3c-0000-7000-8000-0000000000b1', projectId: ID.project, personId: ID.bob,
-        projectSlug: 'proj', personSlug: 'bob-old', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
+        projectSlug: 'proj', personSlug: 'bob-old', state: 'member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
       }),
       // A record whose parent is gone entirely.
       'project-updates/gone/1.toml': toml({
@@ -228,7 +228,7 @@ describe('slug-references migration', () => {
         "[gitsheet]\nroot = 'project-memberships'\npath = '${{ projectSlug }}/${{ personSlug }}'\nimplements = [\"codeforphilly.org/project-memberships/v1\"]\n",
     });
     await expect(migrateSlugReferences({ dataRepo: data.path, branch: 'main' })).rejects.toThrow(
-      /project-memberships declares \[codeforphilly.org\/project-memberships\/v1\], not codeforphilly.org\/project-memberships\/v2/,
+      /project-memberships declares \[codeforphilly.org\/project-memberships\/v1\], not codeforphilly.org\/project-memberships\/v3/,
     );
   });
 });

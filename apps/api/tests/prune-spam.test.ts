@@ -149,8 +149,8 @@ describe('prune-spam', () => {
         { personSlug: 'human-flipflop', evaluator: 'human-b', verdict: 'spam', confidence: 1, flags: [], evaluatedAt: LATER },
       ],
       memberships: [
-        { id: uuid(101), projectSlug: 'proj', personSlug: 'member-spammer', role: 'Member', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
-        { id: uuid(102), projectSlug: 'proj', personSlug: 'human-spam-member', role: 'Member', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
+        { id: uuid(101), projectSlug: 'proj', personSlug: 'member-spammer', state: 'member', role: 'Member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
+        { id: uuid(102), projectSlug: 'proj', personSlug: 'human-spam-member', state: 'member', role: 'Member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
       ],
       extra: async (tx) => {
         await tx.sheet('tag-assignments').upsert({ id: uuid(301), tagId: uuid(400), taggableType: 'person', taggableId: uuid(1), createdAt: NOW });

@@ -154,7 +154,8 @@ describe('ProjectMembershipSchema', () => {
   });
 
   it('rejects missing projectSlug', () => {
-    const { projectSlug: _, ...rest } = member;
+    const rest: Record<string, unknown> = { ...member };
+    delete rest['projectSlug'];
     expect(ProjectMembershipSchema.safeParse(rest).success).toBe(false);
   });
 

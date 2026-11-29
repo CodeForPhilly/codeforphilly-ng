@@ -71,6 +71,10 @@ async function seedPerson(
   await seedRawToml(repoDir, `people/${slug}.toml`, lines.join('\n'), `seed person ${slug}`);
 }
 
+function mergeProjectId(slug: string): string {
+  return slug === 'merge-one' ? '01951a3c-0000-7000-8000-0000ddddddd1' : '01951a3c-0000-7000-8000-0000ddddddd2';
+}
+
 async function seedPrivateProfile(
   privatePath: string,
   personId: string,
@@ -640,6 +644,31 @@ describe('Post-onboarding /account-claim/legacy search + merge approval', () => 
       githubLinkedAt: '2026-04-01T00:00:00Z',
     });
     await seedPrivateProfile(privateStore.path, staffId, 'staff2@example.com');
+    // Both people hold a record on the same two projects: the merge keeps
+    // the one further along on each (specs/behaviors/account-migration.md).
+    for (const slug of ['merge-one', 'merge-two']) {
+      await seedRawToml(
+        dataRepo.path,
+        `projects/${slug}.toml`,
+        [`id = "${mergeProjectId(slug)}"`, `slug = "${slug}"`, `title = "${slug}"`, `stage = "commenting"`,
+          `createdAt = "2026-05-01T00:00:00Z"`, `updatedAt = "2026-05-01T00:00:00Z"`].join('\n'),
+        `seed ${slug}`,
+      );
+    }
+    const record = (n: number, project: string, person: string, fields: string[]) =>
+      seedRawToml(
+        dataRepo.path,
+        `project-memberships/${project}/${person}.toml`,
+        [`id = "01951a3c-0000-7000-8000-0000eeeeee0${n}"`, `projectSlug = "${project}"`, `personSlug = "${person}"`,
+          `followedAt = "2026-05-01T00:00:00Z"`, `createdAt = "2026-05-01T00:00:00Z"`, `updatedAt = "2026-05-01T00:00:00Z"`,
+          ...fields].join('\n'),
+        `seed ${project}/${person}`,
+      );
+    const member = (admin: boolean) => [`state = "member"`, `isAdmin = ${admin}`, `via = "legacy"`, `joinedAt = "2026-05-01T00:00:00Z"`];
+    await record(1, 'merge-one', 'legacy-old', [`state = "follower"`]);
+    await record(2, 'merge-one', 'fresh-new', member(false));
+    await record(3, 'merge-two', 'legacy-old', member(true));
+    await record(4, 'merge-two', 'fresh-new', member(false));
     app = await buildTestApp(dataRepo.path, privateStore.path);
   }, 60_000);
 
@@ -729,6 +758,18 @@ describe('Post-onboarding /account-claim/legacy search + merge approval', () => 
     const history = await app.store.public['slug-history'].get('person/fresh-new');
     expect(history?.oldSlug).toBe('fresh-new');
     expect(history?.newSlug).toBe('legacy-old');
+
+    // One record per project survives, the one further along.
+    const records = (project: string) =>
+      [...(app.inMemoryState.membershipsByProject.get(project) ?? [])].map((id) => app.inMemoryState.projectMemberships.get(id)!);
+    const one = records('merge-one');
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ personSlug: 'legacy-old', state: 'member', id: '01951a3c-0000-7000-8000-0000eeeeee02' });
+    const two = records('merge-two');
+    expect(two).toHaveLength(1);
+    expect(two[0]).toMatchObject({ personSlug: 'legacy-old', state: 'member', isAdmin: true });
+    expect([...(app.inMemoryState.adminsByProject.get('merge-two') ?? [])]).toEqual(['legacy-old']);
+    await expect(app.store.public['project-memberships'].get('merge-one/fresh-new')).resolves.toBeFalsy();
   });
 });
 

@@ -67,7 +67,6 @@ function makeProject(n: number, slug: string, legacyId: number): Project {
     summary: null,
     overview: null,
     stage: 'prototyping',
-    maintainerId: null,
     featured: false,
     deletedAt: null,
     createdAt: NOW,
@@ -113,7 +112,7 @@ function makeAssignment(n: number, tagId: string, projectId: string): TagAssignm
  * this test is about index bookkeeping, not record validation.
  */
 function makeMembership(n: number, projectSlug: string, personSlug: string): ProjectMembership {
-  return { id: uuid(n), projectSlug, personSlug, role: 'member', createdAt: NOW, updatedAt: NOW } as unknown as ProjectMembership;
+  return { id: uuid(n), projectSlug, personSlug, state: 'member', isAdmin: true, role: 'member', via: 'legacy', muted: false, followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW } as ProjectMembership;
 }
 
 function makeUpdate(n: number, projectSlug: string, number: number): ProjectUpdate {

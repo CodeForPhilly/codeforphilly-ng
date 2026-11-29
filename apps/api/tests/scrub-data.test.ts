@@ -740,7 +740,7 @@ describe('scrubRepo', () => {
         await tx.sheet('people').upsert({ id: uuid(1), slug: 'alice', fullName: 'Alice Smith', accountLevel: 'user', createdAt: NOW, updatedAt: NOW });
         await tx.sheet('projects').upsert({ id: uuid(2), slug: 'proj', title: 'Proj', stage: 'bootstrapping', createdAt: NOW, updatedAt: NOW });
         await tx.sheet('project-memberships').upsert({
-          id: uuid(3), projectSlug: 'proj', personSlug: 'alice', isMaintainer: false,
+          id: uuid(3), projectSlug: 'proj', personSlug: 'alice', state: 'member', via: 'legacy', followedAt: NOW,
           joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
         });
         await tx.sheet('event-rsvps').upsert({
