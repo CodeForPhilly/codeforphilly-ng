@@ -138,7 +138,7 @@ export function buildSlugMap(realSlugs: readonly string[], seed: string): Map<st
 
 /**
  * Rewrite every field that references a person by slug (memberships,
- * help-wanted interest, RSVPs, evaluations — the references the schemas
+ * RSVPs, evaluations — the references the schemas
  * declare, specs/data-model.md → References) to that person's pseudonymized
  * slug, so the reference still resolves and the record's path follows.
  */

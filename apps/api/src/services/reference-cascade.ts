@@ -14,7 +14,6 @@ import { SHEET_REFERENCES, type ContractSheet, type SheetReference } from '@cfp/
 import type {
   AgentGrant,
   EventRsvp,
-  HelpWantedInterestExpression,
   HelpWantedRole,
   PersonEvaluation,
   ProjectBuzz,
@@ -67,11 +66,6 @@ const REFERENCING_SHEETS: Partial<Record<ContractSheet, ReferencingSheet<never>>
     records: (s) => s.helpWantedRoles.values(),
     remove: (a, r) => a.removeHelpWantedRole(r),
     upsert: (a, r) => a.upsertHelpWantedRole(r),
-  }),
-  'help-wanted-interest': sheet<HelpWantedInterestExpression>({
-    records: (s) => s.helpWantedInterest.values(),
-    remove: (a, r) => a.removeInterest(r),
-    upsert: (a, r) => a.upsertInterest(r),
   }),
   'event-rsvps': sheet<EventRsvp>({
     records: (s) => s.eventRsvps.values(),

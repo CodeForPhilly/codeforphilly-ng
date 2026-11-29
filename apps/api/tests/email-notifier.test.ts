@@ -3,7 +3,7 @@
  *
  * Stubs the `EmailTransport` seam with a `vi.fn()` — verifies that the
  * notifier composes the right payload + handles delivery success/failure
- * per the spec (express-interest must return 202 to the caller regardless).
+ * (a transition succeeds whether or not mail is delivered).
  * The Postmark adapter behind that seam has its own test
  * (postmark-transport.test.ts).
  *
@@ -13,16 +13,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { EmailNotifier } from '../src/notify/email-notifier.js';
-import {
-  renderFilledEmail,
-  renderInterestEmail,
-  renderWelcomeEmail,
-} from '../src/notify/templates.js';
-import type {
-  HelpWantedFillNotification,
-  HelpWantedInterestNotification,
-  WelcomeNotification,
-} from '../src/notify/index.js';
+import { renderWelcomeEmail } from '../src/notify/templates.js';
+import type { ApplicationDecisionNotification, MemberAddedNotification, WelcomeNotification } from '../src/notify/index.js';
 
 const noopLogger = {
   info: vi.fn(),
@@ -38,24 +30,22 @@ const noopLogger = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 } as any;
 
-const baseInterest: HelpWantedInterestNotification = {
-  maintainerEmail: 'maintainer@example.com',
-  maintainerSlackHandle: null,
-  roleTitle: 'Frontend lead',
+const baseAdded: MemberAddedNotification = {
+  email: 'pat@example.org',
+  fullName: 'Pat Example',
   projectTitle: 'SquadQuest',
   projectSlug: 'squadquest',
-  roleId: '01951a3c-0000-7000-8000-000000000007',
-  interestedPersonFullName: 'Jane Doe',
-  interestedPersonSlug: 'jane-doe',
-  message: 'I love React — let me help!',
+  addedByName: 'Ada Admin',
 };
 
-const baseFill: HelpWantedFillNotification = {
-  maintainerEmail: 'maintainer@example.com',
-  roleTitle: 'Frontend lead',
+const baseClosed: ApplicationDecisionNotification = {
+  email: 'pat@example.org',
+  fullName: 'Pat Example',
   projectTitle: 'SquadQuest',
-  filledByFullName: 'Jane Doe',
-  filledBySlug: 'jane-doe',
+  projectSlug: 'squadquest',
+  outcome: 'closed',
+  note: 'Maybe next season.',
+  chatChannel: null,
 };
 
 const baseWelcome: WelcomeNotification = {
@@ -73,77 +63,26 @@ function makeNotifier(transport: { send: ReturnType<typeof vi.fn> }): EmailNotif
   });
 }
 
-describe('renderInterestEmail', () => {
-  it('builds subject + text + html with all fields interpolated', () => {
-    const tpl = renderInterestEmail(baseInterest, 'codeforphilly.org');
-    expect(tpl.subject).toContain('Frontend lead');
-    expect(tpl.text).toContain('Jane Doe');
-    expect(tpl.text).toContain('@jane-doe');
-    expect(tpl.text).toContain('SquadQuest');
-    expect(tpl.text).toContain('I love React — let me help!');
-    expect(tpl.text).toContain('https://codeforphilly.org/projects/squadquest');
-    expect(tpl.html).toContain('<strong>Jane Doe</strong>');
-    expect(tpl.html).toContain('href="https://codeforphilly.org/members/jane-doe"');
-  });
-
-  it('omits the message blockquote when no message', () => {
-    const tpl = renderInterestEmail({ ...baseInterest, message: null }, 'codeforphilly.org');
-    expect(tpl.html).not.toContain('blockquote');
-    expect(tpl.text).not.toContain('Their message');
-  });
-
-  it('escapes HTML in user-supplied fields', () => {
-    const tpl = renderInterestEmail(
-      { ...baseInterest, message: '<script>alert(1)</script>' },
-      'codeforphilly.org',
-    );
-    expect(tpl.html).not.toContain('<script>');
-    expect(tpl.html).toContain('&lt;script&gt;');
-  });
-});
-
-describe('renderFilledEmail', () => {
-  it('names the filler when filledBy is set', () => {
-    const tpl = renderFilledEmail(baseFill, 'codeforphilly.org');
-    expect(tpl.subject).toContain('Role filled');
-    expect(tpl.text).toContain('Jane Doe');
-    expect(tpl.html).toContain('href="https://codeforphilly.org/members/jane-doe"');
-  });
-
-  it('omits the link when filledBy is null', () => {
-    const tpl = renderFilledEmail(
-      { ...baseFill, filledByFullName: null, filledBySlug: null },
-      'codeforphilly.org',
-    );
-    expect(tpl.text).toContain('No specific person');
-    expect(tpl.html).not.toContain('href="https://codeforphilly.org/members/');
-  });
-});
-
-describe('EmailNotifier.notifyHelpWantedInterest', () => {
+describe('EmailNotifier.notifyMemberAdded', () => {
   it('sends via the transport and returns delivered:true', async () => {
     const send = vi.fn().mockResolvedValue({ messageId: 'msg-123' });
     const notifier = makeNotifier({ send });
 
-    const result = await notifier.notifyHelpWantedInterest(baseInterest);
+    const result = await notifier.notifyMemberAdded(baseAdded);
     expect(result).toEqual({ delivered: true });
     expect(send).toHaveBeenCalledTimes(1);
     const arg = send.mock.calls[0]![0]!;
-    expect(arg.to).toBe('maintainer@example.com');
+    expect(arg.to).toBe('pat@example.org');
     expect(arg.from).toContain('Code for Philly');
-    expect(arg.subject).toContain('Frontend lead');
-    expect(arg.text).toContain('Jane Doe');
-    expect(arg.html).toContain('<strong>Jane Doe</strong>');
+    expect(arg.subject).toContain('SquadQuest');
+    expect(arg.text).toContain('Ada Admin');
   });
 
-  it('returns delivered:false when maintainerEmail is null (no transport call)', async () => {
+  it('returns delivered:false when the address is empty (no transport call)', async () => {
     const send = vi.fn();
     const notifier = makeNotifier({ send });
 
-    const result = await notifier.notifyHelpWantedInterest({
-      ...baseInterest,
-      maintainerEmail: null,
-    });
+    const result = await notifier.notifyMemberAdded({ ...baseAdded, email: '' });
     expect(result).toEqual({ delivered: false });
     expect(send).not.toHaveBeenCalled();
   });
@@ -156,7 +95,7 @@ describe('EmailNotifier.notifyHelpWantedInterest', () => {
       .mockRejectedValue(Object.assign(new Error('Sender signature not found'), { code: 400, statusCode: 422 }));
     const notifier = makeNotifier({ send });
 
-    const result = await notifier.notifyHelpWantedInterest(baseInterest);
+    const result = await notifier.notifyMemberAdded(baseAdded);
     expect(result).toEqual({ delivered: false });
     expect(noopLogger.error).toHaveBeenCalled();
   });
@@ -165,7 +104,7 @@ describe('EmailNotifier.notifyHelpWantedInterest', () => {
     const send = vi.fn().mockRejectedValue(new Error('network blip'));
     const notifier = makeNotifier({ send });
 
-    const result = await notifier.notifyHelpWantedInterest(baseInterest);
+    const result = await notifier.notifyMemberAdded(baseAdded);
     expect(result).toEqual({ delivered: false });
   });
 });
@@ -239,25 +178,26 @@ describe('EmailNotifier.notifyWelcomeOnSignup', () => {
   });
 });
 
-describe('EmailNotifier.notifyHelpWantedFilled', () => {
-  it('sends via the transport and returns delivered:true', async () => {
+describe('EmailNotifier.notifyApplicationDecision', () => {
+  it('sends a close with the note, never calling it a rejection', async () => {
     const send = vi.fn().mockResolvedValue({ messageId: 'msg-456' });
     const notifier = makeNotifier({ send });
 
-    const result = await notifier.notifyHelpWantedFilled(baseFill);
+    const result = await notifier.notifyApplicationDecision(baseClosed);
     expect(result).toEqual({ delivered: true });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0]![0]!.subject).toContain('Role filled');
+    const arg = send.mock.calls[0]![0]!;
+    expect(arg.text).toContain("isn't taking this on right now");
+    expect(arg.text).toContain('Maybe next season.');
+    expect(arg.text).toContain('still following');
+    expect(`${arg.subject} ${arg.text}`).not.toMatch(/reject|declin/i);
   });
 
-  it('returns delivered:false on missing maintainerEmail', async () => {
+  it('returns delivered:false on a missing address', async () => {
     const send = vi.fn();
     const notifier = makeNotifier({ send });
-    const result = await notifier.notifyHelpWantedFilled({
-      ...baseFill,
-      maintainerEmail: null,
-    });
+    const result = await notifier.notifyApplicationDecision({ ...baseClosed, email: '' });
     expect(result).toEqual({ delivered: false });
     expect(send).not.toHaveBeenCalled();
   });
 });
+

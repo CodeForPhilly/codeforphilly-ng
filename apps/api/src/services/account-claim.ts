@@ -17,14 +17,12 @@
  */
 import {
   EventRsvpSchema,
-  HelpWantedInterestExpressionSchema,
   PersonSchema,
   PrivateProfileSchema,
   ProjectMembershipSchema,
   SlugHistorySchema,
   type AccountClaimRequest,
   type EventRsvp,
-  type HelpWantedInterestExpression,
   type HelpWantedRole,
   type Person,
   type PrivateProfile,
@@ -35,7 +33,7 @@ import {
 } from '@cfp/shared/schemas';
 import { uuidv7 } from 'uuidv7';
 import type { DualStoreTx } from '../store/store.js';
-import { interestKey, rsvpKey, type InMemoryState } from '../store/memory/state.js';
+import { rsvpKey, type InMemoryState } from '../store/memory/state.js';
 import { StateApply } from '../store/state-apply.js';
 import type { PrivateStore } from '../store/private/index.js';
 import type {
@@ -637,31 +635,14 @@ export class AccountClaimService {
       if (r.postedById === requester.id) {
         updated = { ...(updated ?? r), postedById: claimed.id };
       }
-      if (r.filledById === requester.id) {
-        updated = { ...(updated ?? r), filledById: claimed.id };
+      if (r.filledByIds.includes(requester.id)) {
+        const ids = r.filledByIds.map((id) => (id === requester.id ? claimed.id : id));
+        updated = { ...(updated ?? r), filledByIds: [...new Set(ids)] };
       }
       if (updated) {
         await tx.public['help-wanted-roles'].upsert(updated);
         reRoles.push(updated);
       }
-    }
-
-    const reInterest: HelpWantedInterestExpression[] = [];
-    const removedInterest: HelpWantedInterestExpression[] = [];
-    for (const e of this.#state.helpWantedInterest.values()) {
-      if (e.personSlug !== requester.slug) continue;
-      // Dedupe: if the claimed Person already expressed interest in this role,
-      // drop the requester's row.
-      const claimedExisting = this.#state.interestByRoleAndPerson.get(interestKey(e.roleId, claimed.slug));
-      if (claimedExisting) {
-        await tx.public['help-wanted-interest'].delete(e);
-        removedInterest.push(e);
-        continue;
-      }
-      const updated = HelpWantedInterestExpressionSchema.parse({ ...e, personSlug: claimed.slug });
-      await tx.public['help-wanted-interest'].delete(e);
-      await tx.public['help-wanted-interest'].upsert(updated);
-      reInterest.push(updated);
     }
 
     // RSVPs reference the person by slug too: re-point them, dropping any for
@@ -743,8 +724,6 @@ export class AccountClaimService {
       reUpdates,
       reBuzz,
       reRoles,
-      reInterest,
-      removedInterest,
       reRsvps,
       removedRsvps,
     });
@@ -765,8 +744,6 @@ interface MergeApplyInput {
   readonly reUpdates: ProjectUpdate[];
   readonly reBuzz: ProjectBuzz[];
   readonly reRoles: HelpWantedRole[];
-  readonly reInterest: HelpWantedInterestExpression[];
-  readonly removedInterest: HelpWantedInterestExpression[];
   readonly reRsvps: EventRsvp[];
   readonly removedRsvps: EventRsvp[];
 }
@@ -802,8 +779,6 @@ export class MergeApply {
     for (const u of i.reUpdates) stateApply.upsertProjectUpdate(u);
     for (const b of i.reBuzz) stateApply.upsertProjectBuzz(b);
     for (const r of i.reRoles) stateApply.upsertHelpWantedRole(r);
-    for (const e of i.reInterest) stateApply.upsertInterest(e);
-    for (const e of i.removedInterest) stateApply.removeInterest(e);
     for (const r of i.reRsvps) stateApply.upsertEventRsvp(r);
     for (const r of i.removedRsvps) stateApply.removeEventRsvp(r);
   }

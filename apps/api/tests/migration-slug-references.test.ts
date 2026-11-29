@@ -38,7 +38,6 @@ const ID = {
   update: '01951a3c-0000-7000-8000-000000000006',
   buzz: '01951a3c-0000-7000-8000-000000000007',
   role: '01951a3c-0000-7000-8000-000000000008',
-  interest: '01951a3c-0000-7000-8000-000000000009',
   rsvp: '01951a3c-0000-7000-8000-00000000000a',
 };
 const IMAGE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
@@ -116,9 +115,6 @@ async function seedOldShape(overrides: Record<string, string | Buffer> = {}): Pr
         id: ID.role, projectId: ID.project, projectSlug: 'proj', postedById: ID.jane, title: 'Dev',
         description: 'Help', status: 'open', createdAt: NOW, updatedAt: NOW,
       }),
-      [`help-wanted-interest/${ID.role}/bob.toml`]: toml({
-        id: ID.interest, roleId: ID.role, personId: ID.bob, personSlug: 'bob', createdAt: NOW,
-      }),
       // No year / eventSlug on disk: both come from the event, via eventId.
       'event-rsvps/2026/hack-night/bob.toml': toml({
         id: ID.rsvp, eventId: ID.event, personId: ID.bob, personSlug: 'bob', plan: 'project',
@@ -154,7 +150,6 @@ describe('slug-references migration', () => {
     for (const path of ['project-updates/proj/1.toml', 'project-buzz/proj/press.toml', `help-wanted-roles/proj/${ID.role}.toml`]) {
       expect(await git('show', `main:${path}`), path).not.toContain('projectId');
     }
-    expect(await git('show', `main:help-wanted-interest/${ID.role}/bob.toml`)).not.toContain('personId');
 
     const rsvp = await git('show', 'main:event-rsvps/2026/hack-night/bob.toml');
     expect(rsvp).toContain('year = "2026"');

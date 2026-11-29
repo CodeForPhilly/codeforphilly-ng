@@ -15,7 +15,6 @@ import type {
   BlogPost,
   Event,
   EventRsvp,
-  HelpWantedInterestExpression,
   HelpWantedRole,
   Person,
   Project,
@@ -36,7 +35,6 @@ import {
   indexEventSeries,
   indexAgentGrant,
   indexSpamPurge,
-  indexHelpWantedInterest,
   indexPersonEvaluation,
   indexHelpWantedRole,
   indexMembership,
@@ -127,10 +125,6 @@ function makeRole(n: number, projectSlug: string): HelpWantedRole {
   return { id: uuid(n), projectSlug, createdAt: NOW, updatedAt: NOW } as unknown as HelpWantedRole;
 }
 
-function makeInterest(n: number, roleId: string, personSlug: string): HelpWantedInterestExpression {
-  return { id: uuid(n), roleId, personSlug, createdAt: NOW } as unknown as HelpWantedInterestExpression;
-}
-
 function makeEvent(n: number, slug: string, legacyId: number): Event {
   return { id: uuid(n), slug, legacyId, title: slug, status: 'scheduled', startsAt: NOW, endsAt: NOW, icsSequence: 0, createdAt: NOW, updatedAt: NOW } as unknown as Event;
 }
@@ -172,7 +166,6 @@ function buildState(base: number, slugs: { project: string; buzz: string; oldSlu
   indexProjectUpdate(state, makeUpdate(base + 7, project.slug, 1));
   indexBlogPost(state, makeBlogPost(base + 8, `${slugs.project}-post`, 7));
   indexHelpWantedRole(state, role);
-  indexHelpWantedInterest(state, makeInterest(base + 10, role.id, person.slug));
   indexSlugHistory(state, makeSlugHistory(base + 11, project.id, slugs.oldSlug, slugs.project));
   const series = { id: uuid(base + 14), slug: `${slugs.project}-series`, title: 'Series', createdAt: NOW, updatedAt: NOW };
   indexEventSeries(state, series);

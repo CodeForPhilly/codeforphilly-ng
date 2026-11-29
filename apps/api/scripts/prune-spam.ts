@@ -348,7 +348,6 @@ export interface PruneSummary {
   readonly peopleAfter: number;
   readonly protectedByMembership: number;
   readonly membershipsDeleted: number;
-  readonly helpWantedInterestDeleted: number;
   readonly eventRsvpsDeleted: number;
   readonly personTagAssignmentsDeleted: number;
   readonly projectUpdatesAuthorNulled: number;
@@ -487,7 +486,7 @@ export async function pruneSpam(args: CliArgs): Promise<PruneSummary> {
       }
 
       // --- Steps B–C: Cascade-delete every record that references a pruned
-      // person by slug (memberships, help-wanted interest, RSVPs) — the set
+      // person by slug (memberships, RSVPs) — the set
       // comes from the references the schemas declare. Memberships are
       // normally 0 (members are protected from machine verdicts); the sweep
       // still runs for human-vote prunes and stale records.
@@ -548,7 +547,6 @@ export async function pruneSpam(args: CliArgs): Promise<PruneSummary> {
     peopleAfter,
     protectedByMembership,
     membershipsDeleted: referencesDeleted.get('project-memberships') ?? 0,
-    helpWantedInterestDeleted: referencesDeleted.get('help-wanted-interest') ?? 0,
     eventRsvpsDeleted: referencesDeleted.get('event-rsvps') ?? 0,
     personTagAssignmentsDeleted,
     projectUpdatesAuthorNulled,
@@ -582,7 +580,6 @@ function printSummary(summary: PruneSummary, args: CliArgs): void {
   lines.push(`peopleAfter:                  ${summary.peopleAfter}`);
   lines.push(`protectedByMembership:        ${summary.protectedByMembership}`);
   lines.push(`membershipsDeleted:           ${summary.membershipsDeleted}`);
-  lines.push(`helpWantedInterestDeleted:    ${summary.helpWantedInterestDeleted}`);
   lines.push(`eventRsvpsDeleted:            ${summary.eventRsvpsDeleted}`);
   lines.push(`personTagAssignmentsDeleted:  ${summary.personTagAssignmentsDeleted}`);
   lines.push(`projectUpdatesAuthorNulled:   ${summary.projectUpdatesAuthorNulled}`);

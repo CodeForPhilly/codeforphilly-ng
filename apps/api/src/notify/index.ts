@@ -1,34 +1,13 @@
 /**
- * Notification fan-out for help-wanted side-effects.
+ * Notification fan-out: membership, application, account and event email.
  *
- * v1 ships with email + slack-DM channels; Slack DM is stubbed until the
- * Slack integration exists. Failures are logged but never fail the request —
- * the spec says express-interest returns 202 to the caller regardless.
+ * Failures are logged but never fail the request: a transition succeeds
+ * whether or not mail is delivered (specs/behaviors/project-membership.md).
  *
  * The email transport is also stubbed; this module exists so the
  * surface is in place for write-api to call and for tests to spy on.
  */
 import type { FastifyBaseLogger } from 'fastify';
-
-export interface HelpWantedInterestNotification {
-  readonly maintainerEmail: string | null;
-  readonly maintainerSlackHandle: string | null;
-  readonly roleTitle: string;
-  readonly projectTitle: string;
-  readonly projectSlug: string;
-  readonly roleId: string;
-  readonly interestedPersonFullName: string;
-  readonly interestedPersonSlug: string;
-  readonly message: string | null;
-}
-
-export interface HelpWantedFillNotification {
-  readonly maintainerEmail: string | null;
-  readonly roleTitle: string;
-  readonly projectTitle: string;
-  readonly filledByFullName: string | null;
-  readonly filledBySlug: string | null;
-}
 
 /**
  * Welcome notification — fires once per Person on the GitHub OAuth
@@ -183,8 +162,6 @@ export interface Notifier {
   notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
   notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }>;
   notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }>;
-  notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }>;
-  notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }>;
   notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }>;
   notifyPasswordReset(n: PasswordResetNotification): Promise<{ delivered: boolean }>;
   notifyEventRsvp(n: EventRsvpNotification): Promise<{ delivered: boolean }>;
@@ -229,16 +206,6 @@ export class LoggingNotifier implements Notifier {
 
   async notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }> {
     this.#log.info({ kind: 'follower.need', project: n.projectSlug, roleId: n.roleId }, 'follower need notification');
-    return { delivered: true };
-  }
-
-  async notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }> {
-    this.#log.info({ kind: 'help-wanted.interest', ...n }, 'help-wanted interest notification');
-    return { delivered: true };
-  }
-
-  async notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }> {
-    this.#log.info({ kind: 'help-wanted.filled', ...n }, 'help-wanted fill notification');
     return { delivered: true };
   }
 

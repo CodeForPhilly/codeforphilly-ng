@@ -54,9 +54,6 @@ function touchedByOthers(state: InMemoryState, project: Project, batch: Batch): 
   }
   for (const roleId of idsIn(state.helpWantedByProject, project.slug)) {
     if (outsiderId(state.helpWantedRoles.get(roleId)?.postedById)) return true;
-    for (const id of idsIn(state.interestByRole, roleId)) {
-      if (outsiderSlug(state.helpWantedInterest.get(id)?.personSlug)) return true;
-    }
   }
   for (const rsvp of state.eventRsvps.values()) {
     if (rsvp.projectId === project.id && outsiderSlug(rsvp.personSlug)) return true;
@@ -114,10 +111,6 @@ export async function purgeProject(
     if (b) await once(b.id, async () => { await tx.public['project-buzz'].delete(b); stateApply.removeProjectBuzz(b); });
   }
   for (const roleId of idsIn(state.helpWantedByProject, project.slug)) {
-    for (const id of idsIn(state.interestByRole, roleId)) {
-      const e = state.helpWantedInterest.get(id);
-      if (e) await once(e.id, async () => { await tx.public['help-wanted-interest'].delete(e); stateApply.removeInterest(e); });
-    }
     await deleteTagAssignments(tx, state, stateApply, roleId, once);
     const r = state.helpWantedRoles.get(roleId);
     if (r) await once(r.id, async () => { await tx.public['help-wanted-roles'].delete(r); stateApply.removeHelpWantedRole(r); });
