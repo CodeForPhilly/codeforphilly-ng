@@ -23,6 +23,12 @@ export interface AuthPerson {
   deletedAt?: string | null;
 }
 
+/** `me.slack`: whether the person has a verified Slack link (never its user id). */
+export interface SlackLinkStatus {
+  linked: boolean;
+  linkedAt: string | null;
+}
+
 export interface AuthState {
   /** null = anonymous or not yet loaded */
   person: AuthPerson | null;
@@ -32,6 +38,8 @@ export interface AuthState {
   hasGitHubLink: boolean;
   /** How the current session was minted. null for anonymous or pre-loginMethod sessions. */
   lastLoginMethod: LoginMethod | null;
+  /** The Slack link (specs/api/slack-link.md). null when anonymous. */
+  slack: SlackLinkStatus | null;
   /** Reload auth state from the server */
   reload: () => Promise<void>;
   /** Sign out: calls POST /api/auth/logout then clears state */
@@ -46,22 +54,25 @@ interface MeEnvelope {
     accountLevel?: AccountLevel;
     hasGitHubLink?: boolean;
     lastLoginMethod?: LoginMethod | null;
+    slack?: SlackLinkStatus | null;
   };
 }
 
-interface MeSnapshot {
+export interface MeSnapshot {
   person: AuthPerson | null;
   hasGitHubLink: boolean;
   lastLoginMethod: LoginMethod | null;
+  slack: SlackLinkStatus | null;
 }
 
 const ANON_SNAPSHOT: MeSnapshot = {
   person: null,
   hasGitHubLink: false,
   lastLoginMethod: null,
+  slack: null,
 };
 
-async function fetchMeOnce(): Promise<MeSnapshot> {
+export async function fetchMeOnce(): Promise<MeSnapshot> {
   try {
     const res = await fetch('/api/auth/me', { credentials: 'include' });
     if (!res.ok) {
@@ -73,6 +84,7 @@ async function fetchMeOnce(): Promise<MeSnapshot> {
       person: json.data?.person ?? null,
       hasGitHubLink: json.data?.hasGitHubLink ?? false,
       lastLoginMethod: json.data?.lastLoginMethod ?? null,
+      slack: json.data?.slack ?? null,
     };
   } catch {
     // Network error — treat as anonymous, don't throw
@@ -149,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         hasGitHubLink: snapshot.hasGitHubLink,
         lastLoginMethod: snapshot.lastLoginMethod,
+        slack: snapshot.slack,
         reload,
         signOut,
       }}

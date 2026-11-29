@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Breadcrumbs } from '@/components/Breadcrumbs';
+import { SlackRow } from '@/components/account/SlackRow';
 import {
   Dialog,
   DialogContent,
@@ -46,7 +47,7 @@ const LINK_GITHUB_ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function Account() {
-  const { person, loading, signOut, reload, hasGitHubLink } = useAuth();
+  const { person, loading, signOut, reload, hasGitHubLink, slack } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -200,12 +201,7 @@ export function Account() {
               </form>
             )}
           </div>
-          <div className="border-t border-border pt-3">
-            <div className="font-medium">Slack</div>
-            <Button size="sm" variant="outline" disabled className="mt-1">
-              Connect Slack (coming soon)
-            </Button>
-          </div>
+          <SlackRow initial={slack} />
           <p className="text-xs text-muted-foreground border-t border-border pt-3">
             Profile fields like name, bio, slug, and tags live on the{' '}
             <Link
