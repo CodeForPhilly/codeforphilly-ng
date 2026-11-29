@@ -4,8 +4,21 @@ export type { Person } from './person.js';
 export { ProjectSchema } from './project.js';
 export type { Project } from './project.js';
 
-export { ProjectMembershipSchema } from './project-membership.js';
-export type { ProjectMembership } from './project-membership.js';
+export {
+  APPLICATION_OFFER_MAX,
+  APPLICATION_STATUSES,
+  MEMBERSHIP_STATES,
+  MEMBERSHIP_VIAS,
+  ProjectApplicationSchema,
+  ProjectMembershipSchema,
+} from './project-membership.js';
+export type {
+  ApplicationStatus,
+  MembershipState,
+  MembershipVia,
+  ProjectApplication,
+  ProjectMembership,
+} from './project-membership.js';
 
 export { ProjectUpdateSchema } from './project-update.js';
 export type { ProjectUpdate } from './project-update.js';

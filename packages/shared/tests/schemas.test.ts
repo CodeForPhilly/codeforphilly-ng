@@ -137,29 +137,53 @@ describe('ProjectSchema', () => {
 });
 
 describe('ProjectMembershipSchema', () => {
-  it('accepts a valid membership', () => {
-    const result = ProjectMembershipSchema.safeParse({
-      id: uuid,
-      projectSlug: 'transit-app',
-      personSlug: 'janedoe',
-      isMaintainer: false,
-      joinedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(result.success).toBe(true);
+  const base = {
+    id: uuid,
+    projectSlug: 'transit-app',
+    personSlug: 'janedoe',
+    followedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const member = { ...base, state: 'member', via: 'added', joinedAt: now };
+
+  it('accepts a follower, a member and an admin', () => {
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower' }).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse(member).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse({ ...member, isAdmin: true, role: 'Founder' }).success).toBe(true);
   });
 
   it('rejects missing projectSlug', () => {
-    const result = ProjectMembershipSchema.safeParse({
-      id: uuid,
-      personSlug: 'janedoe',
-      isMaintainer: false,
-      joinedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(result.success).toBe(false);
+    const { projectSlug: _, ...rest } = member;
+    expect(ProjectMembershipSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('allows isAdmin, role, via and joinedAt only on members', () => {
+    for (const extra of [{ isAdmin: true }, { role: 'Designer' }, { via: 'added' }, { joinedAt: now }]) {
+      expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', ...extra }).success).toBe(false);
+    }
+    expect(ProjectMembershipSchema.safeParse({ ...member, via: null }).success).toBe(false);
+    expect(ProjectMembershipSchema.safeParse({ ...member, joinedAt: null }).success).toBe(false);
+  });
+
+  it('ties state = applicant to an open application', () => {
+    const open = { status: 'open', roleIds: [], offer: 'I can help', submittedAt: now, visibleAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant', application: open }).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant' }).success).toBe(false);
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: open }).success).toBe(false);
+  });
+
+  it('requires an offer when no need is selected, and the close and decision fields', () => {
+    const app = { status: 'open', roleIds: [], submittedAt: now, visibleAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant', application: app }).success).toBe(false);
+    const closed = { ...app, offer: 'x', status: 'closed', closedBy: 'admin', closedAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: closed }).success).toBe(false);
+    expect(
+      ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: { ...closed, decidedById: uuid } }).success,
+    ).toBe(true);
+    expect(
+      ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: { ...closed, closedAt: null } }).success,
+    ).toBe(false);
   });
 });
 
