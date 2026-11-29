@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router';
 import { renderScreen, mockOk, mockPaginated } from './test-utils.js';
 import { ProjectDetail } from '../src/screens/ProjectDetail.js';
@@ -14,13 +15,14 @@ const PROJECT = {
   overviewHtml: '<h3>Hello</h3>',
   stage: 'prototyping',
   stageProgress: 0.4,
+  followerCount: 0,
   hasActiveAdmin: true,
   viewer: null,
   memberships: [],
   openHelpWantedRoles: [],
   tags: { topic: [], tech: [{ namespace: 'tech', slug: 'react', title: 'React' }], event: [] },
   links: { usersUrl: 'https://example.com', developersUrl: null, chatChannel: 'sample' },
-  counts: { updates: 0, buzz: 0, members: 0 },
+  counts: { updates: 0, buzz: 0, members: 0, followers: 0 },
   permissions: {
     canEdit: false,
     canManageMembers: false,
@@ -285,6 +287,41 @@ describe('ProjectDetail', () => {
     expect(await screen.findByText(/you're a member/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /membership options/i })).toBeInTheDocument();
     expect(screen.getByTitle('Boss Person · Founder · Admin')).toBeInTheDocument();
+  });
+
+  it('offers Follow to a signed-in person with no record, and shows the follower count', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      followerCount: 4,
+      permissions: { ...PROJECT.permissions, canFollow: true },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    expect(screen.getByText('4 following')).toBeInTheDocument();
+  });
+
+  it('shows "Following ✓" with Mute / Unfollow to a follower', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      followerCount: 1,
+      viewer: { state: 'follower', isAdmin: false, muted: false, application: null, reapplyAfter: null },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    const button = await screen.findByRole('button', { name: /following ✓/i });
+    await userEvent.click(button);
+    expect(await screen.findByRole('menuitem', { name: 'Mute emails' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Unfollow' })).toBeInTheDocument();
+  });
+
+  it('gives a member Mute emails beside Leave project', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      viewer: { state: 'member', isAdmin: false, muted: true, application: null, reapplyAfter: null },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /membership options/i }));
+    expect(await screen.findByRole('menuitem', { name: 'Unmute emails' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Leave project' })).toBeInTheDocument();
   });
 
   it('asks a signed-out visitor to sign in to follow or apply', async () => {

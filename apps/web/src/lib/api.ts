@@ -190,6 +190,8 @@ export interface ProjectDetail {
   readonly stageProgress: number;
   /** Members only, admins first. */
   readonly memberships: ProjectMembershipResponse[];
+  /** Followers and applicants, as a count only. */
+  readonly followerCount: number;
   readonly hasActiveAdmin: boolean;
   readonly viewer: ProjectViewer | null;
   readonly openHelpWantedRoles: HelpWantedRoleSummary[];
@@ -203,6 +205,7 @@ export interface ProjectDetail {
     readonly updates: number;
     readonly buzz: number;
     readonly members: number;
+    readonly followers: number;
   };
   readonly permissions: ProjectPermissions;
   readonly featured: boolean;
@@ -854,6 +857,7 @@ export interface MemberRow {
   readonly bioExcerpt: string;
   readonly footprint: {
     readonly memberships: number;
+    readonly follows: number;
     readonly updates: number;
     readonly buzz: number;
     readonly blogPosts: number;
@@ -891,6 +895,7 @@ interface ProjectRef {
 
 export interface MemberFootprint {
   readonly memberships: Array<{ project: ProjectRef; role: string | null; isAdmin: boolean; via: string | null; joinedAt: string }>;
+  readonly follows: Array<{ project: ProjectRef; followedAt: string }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
@@ -986,6 +991,15 @@ export const api = {
       request(`/api/projects/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
     restore: (slug: string): Promise<SuccessEnvelope<ProjectDetail>> =>
       request(`/api/projects/${encodeURIComponent(slug)}/restore`, { method: 'POST' }),
+    follow: (slug: string): Promise<unknown> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/follow`, { method: 'POST' }),
+    unfollow: (slug: string): Promise<void> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/follow`, { method: 'DELETE' }),
+    setMuted: (slug: string, muted: boolean): Promise<unknown> =>
+      request(`/api/projects/${encodeURIComponent(slug)}/follow`, {
+        method: 'PATCH',
+        body: JSON.stringify({ muted }),
+      }),
     leave: (slug: string, input: LeaveProjectInput = {}): Promise<unknown> =>
       request(`/api/projects/${encodeURIComponent(slug)}/members/leave`, {
         method: 'POST',

@@ -33,46 +33,117 @@ interface JoinBlockProps {
 export function JoinBlock({ project, signedIn, onChanged }: JoinBlockProps) {
   const viewer = project.viewer;
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const followingLine =
+    project.followerCount > 0 ? (
+      <p className="text-xs text-muted-foreground">{project.followerCount} following</p>
+    ) : null;
+  const errorLine = error ? (
+    <p className="text-sm text-destructive" role="alert">
+      {error}
+    </p>
+  ) : null;
+  const muteItem = viewer ? (
+    <DropdownMenuItem onSelect={() => void run(() => api.projects.setMuted(project.slug, !viewer.muted))}>
+      {viewer.muted ? 'Unmute emails' : 'Mute emails'}
+    </DropdownMenuItem>
+  ) : null;
 
   if (!signedIn) {
     return (
-      <section aria-label="Join this project">
+      <section aria-label="Join this project" className="space-y-2">
         <Button asChild variant="outline" className="w-full">
           <Link to={`/login?return=${encodeURIComponent(`/projects/${project.slug}`)}`}>
             Sign in to follow or apply
           </Link>
         </Button>
+        {followingLine}
       </section>
     );
   }
 
-  if (viewer?.state !== 'member') return null;
+  if (viewer?.state === 'member') {
+    return (
+      <section aria-label="Your membership" className="space-y-2">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-border p-3">
+          <p className="text-sm">
+            You're a member
+            {viewer.isAdmin && (
+              <span className="ml-2 inline-flex items-center rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-xs">
+                Admin
+              </span>
+            )}
+            {viewer.muted && <span className="ml-2 text-xs text-muted-foreground">(emails muted)</span>}
+          </p>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="ghost" aria-label="Membership options" disabled={busy}>
+                ⋯
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {muteItem}
+              <DropdownMenuItem onSelect={() => setLeaveOpen(true)}>Leave project</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {followingLine}
+        {errorLine}
+        <LeaveDialog project={project} open={leaveOpen} onOpenChange={setLeaveOpen} onChanged={onChanged} />
+      </section>
+    );
+  }
 
-  return (
-    <section aria-label="Your membership" className="space-y-2">
-      <div className="flex items-center justify-between gap-2 rounded-md border border-border p-3">
-        <p className="text-sm">
-          You're a member
-          {viewer.isAdmin && (
-            <span className="ml-2 inline-flex items-center rounded-full bg-primary/15 text-primary px-1.5 py-0.5 text-xs">
-              Admin
-            </span>
-          )}
-        </p>
+  if (viewer?.state === 'follower') {
+    return (
+      <section aria-label="Following this project" className="space-y-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="ghost" aria-label="Membership options">
-              ⋯
+            <Button variant="outline" className="w-full" disabled={busy}>
+              Following ✓{viewer.muted ? ' (muted)' : ''}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setLeaveOpen(true)}>Leave project</DropdownMenuItem>
+            {muteItem}
+            <DropdownMenuItem onSelect={() => void run(() => api.projects.unfollow(project.slug))}>
+              Unfollow
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
-      <LeaveDialog project={project} open={leaveOpen} onOpenChange={setLeaveOpen} onChanged={onChanged} />
-    </section>
-  );
+        {followingLine}
+        {errorLine}
+      </section>
+    );
+  }
+
+  if (viewer === null && project.permissions.canFollow) {
+    return (
+      <section aria-label="Join this project" className="space-y-2">
+        <Button className="w-full" disabled={busy} onClick={() => void run(() => api.projects.follow(project.slug))}>
+          {busy ? 'Following…' : 'Follow'}
+        </Button>
+        {followingLine}
+        {errorLine}
+      </section>
+    );
+  }
+
+  return followingLine ? <section className="space-y-2">{followingLine}</section> : null;
 }
 
 function LeaveDialog({

@@ -333,6 +333,7 @@ function MemberRowView({
     fp.buzz ? `${fp.buzz} buzz` : null,
     fp.blogPosts ? `${fp.blogPosts} post${fp.blogPosts === 1 ? '' : 's'}` : null,
     fp.helpWantedInterest ? `${fp.helpWantedInterest} help-wanted` : null,
+    fp.follows ? `${fp.follows} follow${fp.follows === 1 ? '' : 's'}` : null,
     fp.rsvps ? `${fp.rsvps} RSVP${fp.rsvps === 1 ? '' : 's'}` : null,
     `${fp.tags} tag${fp.tags === 1 ? '' : 's'}`,
   ].filter(Boolean);
@@ -457,6 +458,14 @@ function MemberDetailView({ slug }: { slug: string }) {
             <li key={`${m.project.slug}-${m.joinedAt}`}>
               <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role ?? 'member'}
               {m.isAdmin ? ', admin' : ''}, joined {formatAbsoluteDate(m.joinedAt)}
+            </li>
+          )),
+        )}
+        {section(
+          'Follows',
+          (footprint.follows ?? []).map((f) => (
+            <li key={f.project.slug}>
+              <Link to={`/projects/${f.project.slug}`} className="hover:underline">{f.project.title}</Link> — following since {formatAbsoluteDate(f.followedAt)}
             </li>
           )),
         )}
