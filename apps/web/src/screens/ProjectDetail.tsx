@@ -29,12 +29,11 @@ import { PostUpdateModal } from '@/components/modals/PostUpdateModal';
 import { PostHelpWantedModal } from '@/components/modals/PostHelpWantedModal';
 import { AddMemberModal } from '@/components/modals/AddMemberModal';
 import { ManageMembersModal } from '@/components/modals/ManageMembersModal';
-import { ExpressInterestModal } from '@/components/modals/ExpressInterestModal';
-import { FillRoleModal } from '@/components/modals/FillRoleModal';
+import { HelpWantedCard } from '@/components/HelpWantedCard';
 import { JoinBlock } from '@/components/project/JoinBlock';
 import { ApplyDialog } from '@/components/project/ApplyDialog';
 import { useAuth } from '@/hooks/useAuth';
-import { api, ApiError, type HelpWantedRoleResponse } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatRelativeTime, formatAbsoluteDate } from '@/lib/time';
 
 /**
@@ -59,11 +58,6 @@ interface ProjectDetailProps {
   anchor?: 'update' | 'buzz';
 }
 
-function commitmentLabel(hours: number | null): string {
-  if (hours === null) return 'Flexible commitment';
-  return `~${hours} hrs/week`;
-}
-
 function isGithubUrl(url: string): boolean {
   try {
     const u = new URL(url);
@@ -85,8 +79,6 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
   const [helpWantedModalOpen, setHelpWantedModalOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [manageMembersOpen, setManageMembersOpen] = useState(false);
-  const [interestRole, setInterestRole] = useState<HelpWantedRoleResponse | null>(null);
-  const [fillRole, setFillRole] = useState<HelpWantedRoleResponse | null>(null);
   const [stageInfoOpen, setStageInfoOpen] = useState(false);
   const [memberBusy, setMemberBusy] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
@@ -324,71 +316,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
               ) : (
                 <div className="space-y-3">
                   {helpWantedRoles.map((role) => (
-                    <article key={role.id} className="rounded-lg border border-border bg-card p-4">
-                      <h3 className="font-semibold mb-2">{role.title}</h3>
-                      <div className="line-clamp-4 mb-3 text-sm">
-                        <MarkdownView html={role.descriptionHtml} />
-                      </div>
-                      <div className="flex flex-wrap gap-2 mb-3">
-                        <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs">
-                          {commitmentLabel(role.commitmentHoursPerWeek)}
-                        </span>
-                        {role.tags.tech.map((t) => <TagChip key={`tech.${t.slug}`} tag={t} />)}
-                        {role.tags.topic.map((t) => <TagChip key={`topic.${t.slug}`} tag={t} />)}
-                      </div>
-                      <div className="flex items-center justify-end gap-2">
-                        {/* One row per open role, so these names repeat
-                            verbatim unless they carry the role title. */}
-                        {role.permissions.canFill && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Mark filled: ${role.title}`}
-                            onClick={() => setFillRole(role)}
-                          >
-                            Mark filled
-                          </Button>
-                        )}
-                        {role.permissions.canClose && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Close ${role.title}`}
-                            onClick={() => {
-                              if (!window.confirm(`Close "${role.title}" without filling?`)) return;
-                              api.helpWantedRole
-                                .close(slug, role.id)
-                                .then(() => helpWantedQ.refetch())
-                                .catch(() => undefined);
-                            }}
-                          >
-                            Close
-                          </Button>
-                        )}
-                        {isSignedIn ? (
-                          role.permissions.alreadyExpressedInterest ? (
-                            <Button size="sm" variant="outline" disabled>
-                              Interest Sent ✓
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              disabled={!role.permissions.canExpressInterest}
-                              onClick={() => setInterestRole(role)}
-                            >
-                              Express Interest
-                            </Button>
-                          )
-                        ) : (
-                          <Link
-                            to={`/login?return=${encodeURIComponent(`/projects/${slug}`)}`}
-                            className="text-sm text-primary hover:underline"
-                          >
-                            Sign in to express interest
-                          </Link>
-                        )}
-                      </div>
-                    </article>
+                    <HelpWantedCard key={role.id} role={role} showProjectLink={false} onApply={(r) => openApply(r.id)} />
                   ))}
                 </div>
               )}
@@ -657,25 +585,6 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
         onOpenChange={setManageMembersOpen}
         project={project}
       />
-      {interestRole && (
-        <ExpressInterestModal
-          open={!!interestRole}
-          onOpenChange={(o) => !o && setInterestRole(null)}
-          projectSlug={slug}
-          roleId={interestRole.id}
-          roleTitle={interestRole.title}
-        />
-      )}
-      {fillRole && (
-        <FillRoleModal
-          open={!!fillRole}
-          onOpenChange={(o) => !o && setFillRole(null)}
-          projectSlug={slug}
-          roleId={fillRole.id}
-          roleTitle={fillRole.title}
-        />
-      )}
-
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogHeader>

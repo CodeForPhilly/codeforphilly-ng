@@ -313,8 +313,7 @@ export interface TagResponse {
 
 export interface HelpWantedPermissions {
   readonly canEdit: boolean;
-  readonly canExpressInterest: boolean;
-  readonly alreadyExpressedInterest: boolean;
+  readonly canApply: boolean;
   readonly canFill: boolean;
   readonly canClose: boolean;
 }
@@ -328,12 +327,15 @@ export interface HelpWantedRoleResponse {
   readonly descriptionHtml: string;
   readonly commitmentHoursPerWeek: number | null;
   readonly status: string;
-  readonly filledBy: PersonAvatar | null;
+  readonly detailsUrl: string | null;
+  readonly filledBy: PersonAvatar[];
   readonly filledAt: string | null;
   readonly closedAt: string | null;
   readonly tags: { topic: TagItem[]; tech: TagItem[] };
-  readonly interestCount: number;
   readonly permissions: HelpWantedPermissions;
+  /** The caller's standing on the project; null when signed out. */
+  readonly viewer: { readonly state: MembershipState | null; readonly appliedForThis: boolean } | null;
+  readonly projectHasActiveAdmin: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -734,6 +736,8 @@ export interface CreateHelpWantedInput {
   title: string;
   description: string;
   commitmentHoursPerWeek?: number | null;
+  /** An https link with more about the need (an issue list, a doc). */
+  detailsUrl?: string | null;
   tags?: { tech?: string[]; topic?: string[] };
 }
 
@@ -754,10 +758,6 @@ export interface UpdateMembershipInput {
 export interface LeaveProjectInput {
   alsoUnfollow?: boolean;
   confirmLastAdmin?: boolean;
-}
-
-export interface ExpressInterestInput {
-  message?: string | null;
 }
 
 export interface SessionListItem {
@@ -889,7 +889,6 @@ export interface MemberRow {
     readonly updates: number;
     readonly buzz: number;
     readonly blogPosts: number;
-    readonly helpWantedInterest: number;
     readonly tags: number;
     /** Event RSVPs on record, past and upcoming events alike. */
     readonly rsvps: number;
@@ -928,7 +927,6 @@ export interface MemberFootprint {
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
-  readonly helpWantedInterest: Array<{ project: ProjectRef; role: { title: string }; createdAt: string }>;
   readonly tags: Array<{ handle: string; type: string }>;
   /** Event RSVPs, newest RSVP first. */
   readonly rsvps: Array<{ event: { slug: string; title: string; startsAt: string }; createdAt: string }>;
@@ -1106,23 +1104,15 @@ export const api = {
         `/api/projects/${encodeURIComponent(projectSlug)}/help-wanted/${encodeURIComponent(roleId)}`,
         { method: 'PATCH', body: JSON.stringify(input) },
       ),
-    expressInterest: (
-      projectSlug: string,
-      roleId: string,
-      input: ExpressInterestInput,
-    ): Promise<SuccessEnvelope<{ delivered: boolean }>> =>
-      request(
-        `/api/projects/${encodeURIComponent(projectSlug)}/help-wanted/${encodeURIComponent(roleId)}/express-interest`,
-        { method: 'POST', body: JSON.stringify(input) },
-      ),
+    /** Members who filled it (none is allowed); keepOpen records them and leaves it open. */
     fill: (
       projectSlug: string,
       roleId: string,
-      filledBySlug?: string | null,
+      input: { filledBySlugs: string[]; keepOpen?: boolean },
     ): Promise<SuccessEnvelope<HelpWantedRoleResponse>> =>
       request(
         `/api/projects/${encodeURIComponent(projectSlug)}/help-wanted/${encodeURIComponent(roleId)}/fill`,
-        { method: 'POST', body: JSON.stringify({ filledBySlug: filledBySlug ?? null }) },
+        { method: 'POST', body: JSON.stringify(input) },
       ),
     close: (
       projectSlug: string,

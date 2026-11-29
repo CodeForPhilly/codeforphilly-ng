@@ -13,18 +13,19 @@ const SAMPLE_ROLE = {
   descriptionHtml: '<p>Help us build a React app</p>',
   commitmentHoursPerWeek: 4,
   status: 'open',
-  filledBy: null,
+  detailsUrl: null,
+  filledBy: [],
   filledAt: null,
   closedAt: null,
   tags: { topic: [], tech: [{ namespace: 'tech', slug: 'react', title: 'React' }] },
-  interestCount: 0,
   permissions: {
     canEdit: false,
-    canExpressInterest: false,
-    alreadyExpressedInterest: false,
+    canApply: false,
     canFill: false,
     canClose: false,
   },
+  viewer: null,
+  projectHasActiveAdmin: true,
   createdAt: '2026-05-01T00:00:00Z',
   updatedAt: '2026-05-01T00:00:00Z',
 };
@@ -62,7 +63,7 @@ describe('HelpWantedIndex', () => {
     });
 
     expect(screen.getByText(/~4 hrs\/week/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /sign in to express interest/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /sign in to apply/i })).toBeInTheDocument();
   });
 
   it('renders commitment radio filter options', async () => {

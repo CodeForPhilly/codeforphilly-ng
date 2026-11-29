@@ -332,7 +332,6 @@ function MemberRowView({
     fp.updates ? `${fp.updates} update${fp.updates === 1 ? '' : 's'}` : null,
     fp.buzz ? `${fp.buzz} buzz` : null,
     fp.blogPosts ? `${fp.blogPosts} post${fp.blogPosts === 1 ? '' : 's'}` : null,
-    fp.helpWantedInterest ? `${fp.helpWantedInterest} help-wanted` : null,
     fp.applications ? `${fp.applications} application${fp.applications === 1 ? '' : 's'}` : null,
     fp.follows ? `${fp.follows} follow${fp.follows === 1 ? '' : 's'}` : null,
     fp.rsvps ? `${fp.rsvps} RSVP${fp.rsvps === 1 ? '' : 's'}` : null,
@@ -497,12 +496,6 @@ function MemberDetailView({ slug }: { slug: string }) {
           'Blog posts',
           footprint.blogPosts.map((bp) => (
             <li key={bp.slug}><Link to={`/blog/${bp.slug}`} className="hover:underline">{bp.title}</Link>, {formatAbsoluteDate(bp.postedAt)}</li>
-          )),
-        )}
-        {section(
-          'Help-wanted interest',
-          footprint.helpWantedInterest.map((i, idx) => (
-            <li key={idx}>{i.role.title} on {i.project.title}, {formatAbsoluteDate(i.createdAt)}</li>
           )),
         )}
         {section(
