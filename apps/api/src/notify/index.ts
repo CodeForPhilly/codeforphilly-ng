@@ -156,7 +156,25 @@ export interface ApplicationDecisionNotification {
   readonly chatChannel: string | null;
 }
 
+/**
+ * To a project admin: an agent recorded a decision in their name
+ * (specs/behaviors/authorization.md → On behalf of a project admin), so a
+ * decision they did not make surfaces at once.
+ */
+export interface AgentDecisionConfirmation {
+  readonly email: string;
+  /** The admin's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly applicantName: string;
+  readonly decision: 'accepted' | 'closed';
+  /** The agent account's name, e.g. "Example Ops Bot". */
+  readonly agentName: string;
+}
+
 export interface Notifier {
+  notifyAgentDecisionConfirmation(n: AgentDecisionConfirmation): Promise<{ delivered: boolean }>;
   notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }>;
   notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }>;
   notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
@@ -190,6 +208,11 @@ export class LoggingNotifier implements Notifier {
   async notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }> {
     // Never the offer: it is the applicant's text, and logs are not where it belongs.
     this.#log.info({ kind: n.reminder ? 'application.reminder' : 'application.new', project: n.projectSlug }, 'application notification');
+    return { delivered: true };
+  }
+
+  async notifyAgentDecisionConfirmation(n: AgentDecisionConfirmation): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: `application.agent-${n.decision}`, project: n.projectSlug }, 'agent decision confirmation');
     return { delivered: true };
   }
 
