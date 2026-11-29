@@ -18,7 +18,7 @@ There is no join endpoint: membership comes from an accepted application or an a
 
 Listing members is part of `GET /api/projects/:slug` (members only). Applicants are listed by `GET /api/projects/:slug/applications` to admins and staff. Followers are never listed by any endpoint; the project shows their count.
 
-Every endpoint here treats a person who is deactivated as absent, and refuses agent accounts as the subject (`422`, `error.code = "agent_account"`): an agent never follows, applies or joins.
+Every endpoint here treats a person who is deactivated as absent, except that a project admin or staff may remove a deactivated member's record (`DELETE …/members/:personSlug`), and refuses agent accounts as the subject (`422`, `error.code = "agent_account"`): an agent never follows, applies or joins.
 
 ## POST /api/projects/:slug/follow
 

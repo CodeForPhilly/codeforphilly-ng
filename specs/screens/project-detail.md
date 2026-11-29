@@ -86,6 +86,7 @@ If slug is unknown or soft-deleted (and caller isn't staff): 404 page.
 3. **Members**
    - Heading "Members"
    - Avatar grid of `memberships` (members only — never followers or applicants): admins first, 64px and marked "Admin"; others 48px
+   - A deactivated member appears only to project admins and staff, named and labelled "Deactivated"; the public never sees the row or counts it
    - Hover tooltip shows full name + role (+ "Admin")
    - "+ Add" button (if `permissions.canManageMembers`) opens add-member modal
 
@@ -119,7 +120,7 @@ If slug is unknown or soft-deleted (and caller isn't staff): 404 page.
 | Log buzz | Navigation to `/projects/:slug/buzz/new` | "Log Buzz" button |
 | Post help-wanted | `POST /api/projects/:slug/help-wanted`; modal then refetch help-wanted | Modal submit |
 | Add member | `POST /api/projects/:slug/members` (person picker, role, "Make admin" checkbox) | Modal submit |
-| Manage members | Modal listing members with role edit, "Make admin" / "Remove admin", and Remove; a change that leaves no active admin asks to confirm | "Manage Members" |
+| Manage members | Modal listing members with role edit, "Make admin" / "Remove admin", and Remove; a change that leaves no active admin asks to confirm. A deactivated member's row shows their name with a "Deactivated" label and only Remove | "Manage Members" |
 | Follow / unfollow / mute | `POST` / `DELETE` / `PATCH /api/projects/:slug/follow` | Join block |
 | Apply to join | Opens the apply form: the project's open needs as checkboxes (one pre-ticked when opened from a need card), and "Tell the admins what you'd like to help with" (required if no need is ticked, 1,500 chars). Note under it: "This project's admins and site staff see your application." Submits `POST /api/projects/:slug/applications` | "Apply to join" / need card "Apply" |
 | Close my application | `POST /api/projects/:slug/applications/mine/close` after a confirm | Join block |

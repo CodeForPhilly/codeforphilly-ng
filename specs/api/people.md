@@ -256,13 +256,15 @@ Administrator-only. What a purge of this person would delete beyond their own re
 
 ## Deactivated person placeholder
 
-When a deactivated person is referenced in a serialized response (e.g. project member, update author, blog author, help-wanted postedBy), the reference must be substituted with a placeholder rather than omitted, so counts and history stay coherent:
+When a deactivated person is referenced in a serialized response as the author or actor of something (e.g. update author, blog author, help-wanted postedBy), the reference must be substituted with a placeholder rather than omitted, so counts and history stay coherent:
 
 ```json
 { "slug": null, "fullName": "Deactivated user", "avatarUrl": null, "deactivated": true }
 ```
 
-This placeholder shape applies to the `PersonAvatar` reference type used in: project memberships, project-update `author`, project-buzz `postedBy`, help-wanted `postedBy`/`filledBy`, application `decidedBy`, blog-post `author`, and event-rsvp `person`.
+Project memberships are not substituted: a deactivated member is left out of public member lists, and shown to project admins and staff with their name and `deactivated: true` ([projects.md](projects.md#project-shape)).
+
+This placeholder shape applies to the `PersonAvatar` reference type used in: project-update `author`, project-buzz `postedBy`, help-wanted `postedBy`/`filledBy`, application `decidedBy`, blog-post `author`, and event-rsvp `person`.
 
 ## POST /api/people/:slug/account-level
 

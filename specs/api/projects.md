@@ -145,7 +145,7 @@ Fetches a single project by slug.
 }
 ```
 
-`counts.openApplications` is `null` unless the caller is a project admin or staff. Follower and applicant counts leave out deactivated people; a deactivated member stays in `memberships` as the "Deactivated user" placeholder ([person-lifecycle.md](../behaviors/person-lifecycle.md)). No endpoint lists followers.
+`counts.openApplications` is `null` unless the caller is a project admin or staff. Follower and applicant counts leave out deactivated people. A deactivated member is left out of `memberships`, `counts.members` and the list item's `members`, `admins` and `memberCount` for everyone except the project's admins and staff, who get that member's row in `memberships` with the person named as usual plus `deactivated: true` ([project-membership.md → Spam and deactivated accounts](../behaviors/project-membership.md#spam-and-deactivated-accounts)); `counts.members` counts active members only. No endpoint lists followers.
 
 `permissions` is the *current caller's* permissions on this project — the frontend uses it to decide which actions to render. The server still enforces the same rules on each mutation endpoint.
 

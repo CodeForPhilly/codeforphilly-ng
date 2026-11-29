@@ -186,11 +186,17 @@ site closing one for age (`closedBy = site`) write the same fields, without
   deactivated (by themselves or by a spam vote) are left out of every list,
   count, admin view, notification and agent feed, the way deactivated people
   are left out of public lists ([person-lifecycle.md](person-lifecycle.md)).
-  A deactivated member stays on the member list as the "Deactivated user"
-  placeholder, gets no email, and never counts as an active admin. No record
-  is changed: a `legit` vote that reactivates the person brings them back as
-  they were. A held or open application's 30-day clock keeps running while
-  hidden.
+- **A deactivated member is not shown to the public.** A membership is not
+  content, so it gets no placeholder: the public member list, member counts,
+  project cards and the person's profile leave it out. The project's admins
+  and staff still see the row, with the person's name and a "Deactivated"
+  label, so they know which member they approved went away and can remove
+  the record. A deactivated member gets no email and never counts as an
+  active admin. (Content they posted keeps the "Deactivated user" author
+  placeholder for everyone.)
+- **Nothing is rewritten.** A `legit` vote that reactivates the person brings
+  every record back as it was. A held or open application's 30-day clock
+  keeps running while hidden.
 - **Purge** deletes the person's records in every state with the rest of their
   data ([person-lifecycle.md](person-lifecycle.md#purge-cascading-hard-delete-admin-only)).
 - **No reward.** An application or a follow puts nothing on a project's public
