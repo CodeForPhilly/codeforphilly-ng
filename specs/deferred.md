@@ -96,6 +96,21 @@ When a deferred item is promoted, move it from this file into the relevant spec,
 - **What:** A month-grid rendering of `/events`; events in the header typeahead.
 - **Why deferred:** With roughly one event a month, the grouped list is denser and clearer, and the `webcal://` feed puts events in the member's own calendar. Promote if the list outgrows a screen.
 
+### Review of new projects
+
+- **What:** New projects held (hidden, or in a staff queue) until a person looks, before they appear in the directory.
+- **Why deferred:** Out of scope for the membership redesign by the operator's decision. Project creation, not joining, is where most spam has come from since cutover, so this is the likely next step; [project-membership.md](behaviors/project-membership.md) closes the join path only.
+
+### Per-project "not taking applications" switch and admin email preferences
+
+- **What:** A project-level toggle that turns Apply off while admins exist, and a per-admin, per-project mute for application emails.
+- **Why deferred:** Closing needs and the no-active-admin state cover the common cases; add when admins ask. Today every active admin gets every application email.
+
+### Decisions from Slack beyond applications
+
+- **What:** Using the same verified Slack link and on-behalf-of pattern for other admin acts (stale-need reminders answered in Slack, staff review of new projects, the spam queue).
+- **Why deferred:** Each act needs its own scope and spec change ([authorization.md](behaviors/authorization.md#on-behalf-of-a-project-admin)); applications are the first.
+
 ### Project comments
 
 - **What:** Inline comments on project pages (the `Comment::class` references in laddr's Project model). Largely commented-out in the template even in laddr — the feature was half-built.
