@@ -7,6 +7,7 @@ specs:
 awaits:
   - "CodeForPhilly/grittybot — heartbeat stream that reads GET /api/agent/events and DMs admins, marked as AI (bot repo, by PR)"
   - "GrittyBot Slack app gains mpim:write (group DMs), merged in the bot repo and installed by a workspace admin"
+pr: 270
 ---
 
 # Plan: Application event feed for agents

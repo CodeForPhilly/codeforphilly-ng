@@ -9,6 +9,7 @@ specs:
   - specs/screens/project-applications.md
 awaits:
   - "CodeForPhilly/grittybot — DM reply/button handling that records an admin's accept or close via the decision endpoint (bot repo, by PR)"
+pr: 270
 ---
 
 # Plan: Agent records an admin's decision from Slack

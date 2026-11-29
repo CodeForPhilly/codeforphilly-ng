@@ -10,6 +10,7 @@ specs:
   - specs/screens/account.md
 awaits:
   - "CodeForPhilly/grittybot — DM handler that takes a linking code and calls POST /api/agent/slack-links (bot repo, by PR)"
+pr: 270
 ---
 
 # Plan: Link a site account to a Slack user
