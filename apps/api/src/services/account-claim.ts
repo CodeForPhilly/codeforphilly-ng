@@ -560,6 +560,7 @@ export class AccountClaimService {
       email: primaryEmail.toLowerCase(),
       emailRefreshedAt: now,
       newsletter: currentProfile?.newsletter ?? null,
+      slack: currentProfile?.slack ?? null,
       updatedAt: now,
     });
     tx.private.putProfile(profile);
@@ -704,6 +705,8 @@ export class AccountClaimService {
         email: requesterProfile.email,
         emailRefreshedAt: now,
         newsletter: claimedProfile?.newsletter ?? requesterProfile.newsletter ?? null,
+        // Same human: a Slack link made from either account survives the merge.
+        slack: requesterProfile.slack ?? claimedProfile?.slack ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(merged);

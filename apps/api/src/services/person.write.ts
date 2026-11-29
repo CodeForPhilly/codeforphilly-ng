@@ -173,6 +173,7 @@ export class PersonWriteService {
         email: input.email.toLowerCase(),
         emailRefreshedAt: now,
         newsletter: existingProfile?.newsletter ?? null,
+        slack: existingProfile?.slack ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(profile);
