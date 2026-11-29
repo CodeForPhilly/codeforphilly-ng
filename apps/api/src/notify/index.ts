@@ -117,8 +117,34 @@ export interface MemberAddedNotification {
   readonly addedByName: string;
 }
 
+/** Fields every follower email carries (project-membership.md → Notifications). */
+interface FollowerEmailBase {
+  readonly email: string;
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+}
+
+/** A new project update, to the project's followers, applicants and members. */
+export interface ProjectUpdateNotification extends FollowerEmailBase {
+  readonly number: number;
+  readonly authorName: string;
+  /** Plain-text excerpt of the update. */
+  readonly excerpt: string;
+}
+
+/** A new open need, to the project's followers, applicants and members. */
+export interface NewNeedNotification extends FollowerEmailBase {
+  readonly roleId: string;
+  readonly title: string;
+  /** Plain-text excerpt of the need's description. */
+  readonly excerpt: string;
+}
+
 export interface Notifier {
   notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
+  notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }>;
+  notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }>;
   notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }>;
   notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }>;
   notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }>;
@@ -143,6 +169,16 @@ export class LoggingNotifier implements Notifier {
 
   async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
     this.#log.info({ kind: 'membership.added', project: n.projectSlug }, 'member added notification');
+    return { delivered: true };
+  }
+
+  async notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'follower.update', project: n.projectSlug, number: n.number }, 'follower update notification');
+    return { delivered: true };
+  }
+
+  async notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'follower.need', project: n.projectSlug, roleId: n.roleId }, 'follower need notification');
     return { delivered: true };
   }
 

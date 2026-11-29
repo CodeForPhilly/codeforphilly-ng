@@ -22,7 +22,9 @@ import type {
   HelpWantedFillNotification,
   HelpWantedInterestNotification,
   MemberAddedNotification,
+  NewNeedNotification,
   Notifier,
+  ProjectUpdateNotification,
   PasswordResetNotification,
   WelcomeNotification,
 } from './index.js';
@@ -38,7 +40,7 @@ import {
   renderPasswordResetEmail,
   renderWelcomeEmail,
 } from './templates.js';
-import { renderMemberAddedEmail } from './membership-templates.js';
+import { renderMemberAddedEmail, renderNewNeedEmail, renderProjectUpdateEmail } from './membership-templates.js';
 import type { EmailAttachment, EmailTransport } from './transport.js';
 
 /** Common shape of every template renderer's output. */
@@ -96,6 +98,24 @@ export class EmailNotifier implements Notifier {
       return { delivered: false };
     }
     return this.#deliver('member added', ctx, n.email, renderMemberAddedEmail(n, this.#siteHost));
+  }
+
+  async notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'follower.update', project: n.projectSlug, number: n.number };
+    if (!n.email) {
+      this.#log.warn(ctx, 'follower update: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('follower update', ctx, n.email, renderProjectUpdateEmail(n, this.#siteHost));
+  }
+
+  async notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'follower.need', project: n.projectSlug, roleId: n.roleId };
+    if (!n.email) {
+      this.#log.warn(ctx, 'follower need: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('follower need', ctx, n.email, renderNewNeedEmail(n, this.#siteHost));
   }
 
   async notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }> {

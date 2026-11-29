@@ -204,6 +204,16 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
       async (tx) => fastify.services.helpWantedWrite.create(tx, slug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    // Posting an open need emails followers (help-wanted-roles.md → Side effects).
+    const role = result.value.role;
+    void fastify.followerMailer
+      .notify(role.projectSlug, role.postedById, {
+        kind: 'need',
+        roleId: role.id,
+        title: role.title,
+        description: role.description,
+      })
+      .catch((err: unknown) => fastify.log.error({ err }, 'follower email for need failed'));
     reply.code(201);
     return ok(serializeRoleResponse(result.value.role, request));
   });

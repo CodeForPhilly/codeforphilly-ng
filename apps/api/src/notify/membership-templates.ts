@@ -6,7 +6,7 @@
  * is escaped and shown with its line breaks, never rendered as markdown and
  * never turned into a link by us.
  */
-import type { MemberAddedNotification } from './index.js';
+import type { MemberAddedNotification, NewNeedNotification, ProjectUpdateNotification } from './index.js';
 
 export interface MembershipEmail {
   readonly subject: string;
@@ -77,5 +77,36 @@ export function renderMemberAddedEmail(n: MemberAddedNotification, siteHost: str
       { link: url, label: 'Open the project' },
     ],
     `You're receiving this because a project admin added you to ${n.projectTitle}.`,
+  );
+}
+
+const FOLLOWER_FOOTER = (projectTitle: string): string =>
+  `You're receiving this because you follow ${projectTitle} on Code for Philly. To stop these emails, choose "Mute emails" on the project page.`;
+
+export function renderProjectUpdateEmail(n: ProjectUpdateNotification, siteHost: string): MembershipEmail {
+  const url = projectUrl(siteHost, n.projectSlug);
+  return renderBlocks(
+    `${n.projectTitle}: update #${n.number}`,
+    [
+      { p: `${n.authorName} posted an update to ${n.projectTitle}:` },
+      { quote: n.excerpt },
+      { link: `${url}/updates/${n.number}`, label: 'Read the update' },
+      { link: url, label: 'Mute these emails on the project page' },
+    ],
+    FOLLOWER_FOOTER(n.projectTitle),
+  );
+}
+
+export function renderNewNeedEmail(n: NewNeedNotification, siteHost: string): MembershipEmail {
+  const url = projectUrl(siteHost, n.projectSlug);
+  return renderBlocks(
+    `${n.projectTitle} needs help: ${n.title}`,
+    [
+      { p: `${n.projectTitle} posted a new need: ${n.title}.` },
+      { quote: n.excerpt },
+      { link: `${url}#help-wanted`, label: 'See the need and apply' },
+      { link: url, label: 'Mute these emails on the project page' },
+    ],
+    FOLLOWER_FOOTER(n.projectTitle),
   );
 }

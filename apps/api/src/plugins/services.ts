@@ -40,6 +40,7 @@ import { LoggingNotifier, type Notifier } from '../notify/index.js';
 import { EmailNotifier } from '../notify/email-notifier.js';
 import { PostmarkTransport } from '../notify/postmark-transport.js';
 import { ServerClient } from 'postmark';
+import { FollowerMailer } from '../services/follower-mail.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -75,6 +76,8 @@ declare module 'fastify' {
     inMemoryState: InMemoryState;
     fts: FtsEngine;
     notifier: Notifier;
+    /** Follower email for new updates and needs, with the per-project cap. */
+    followerMailer: FollowerMailer;
   }
 }
 
@@ -105,6 +108,18 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
   fastify.decorate('inMemoryState', state);
   fastify.decorate('fts', fts);
   fastify.decorate('notifier', notifier);
+  // Reads fastify.notifier per send, so a test spy on the notifier sees it.
+  fastify.decorate(
+    'followerMailer',
+    new FollowerMailer({
+      state,
+      privateStore: fastify.store.private,
+      get notifier() {
+        return fastify.notifier;
+      },
+      log: fastify.log,
+    }),
+  );
 
   const githubAccount = new GitHubAccountService(state);
   fastify.decorate('services', {
