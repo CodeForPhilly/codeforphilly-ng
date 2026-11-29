@@ -49,6 +49,9 @@ on `/admin/members`.
    restart is acceptable, like rate limits). Each email links to the project
    page, where Mute lives.
 4. Web: Join block rows; "Following ✓" menu.
+5. The member row of the Join block (built in
+   [`membership-admins`](membership-admins.md) with Leave only) gets "Mute
+   emails" beside Leave, through the same `PATCH …/follow`.
 
 ## Validation
 
@@ -58,6 +61,7 @@ on `/admin/members`.
 - [ ] Notifier test double: a new update emails each follower, applicant and member except the poster and muted records; the fourth post in 24 hours sends nothing
 - [ ] Posting an open need sends the same follower email
 - [ ] `/admin/members` footprint shows follows (count on the row when non-zero, list in the detail)
+- [ ] The Join block's member row offers Mute emails beside Leave (deferred from [`membership-admins`](membership-admins.md))
 - [ ] Browser: as a signed-in non-member, Follow, see "Following ✓" and the count rise, Mute, Unfollow
 - [ ] `npm run type-check && npm run lint && npm test` clean
 
