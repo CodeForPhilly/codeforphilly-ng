@@ -148,7 +148,7 @@ export async function projectApplicationRoutes(fastify: FastifyInstance): Promis
     },
   }, async (request) => {
     const { slug, personSlug } = request.params as { slug: string; personSlug: string };
-    const body = (request.body ?? {}) as { role?: string | null; isAdmin?: boolean };
+    const body = (request.body ?? {}) as { role?: string | null; isAdmin?: boolean; fillRoleIds?: string[] };
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,

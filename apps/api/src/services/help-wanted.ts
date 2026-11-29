@@ -2,7 +2,11 @@
  * HelpWantedService — read operations.
  */
 import type { HelpWantedRole, Project, ProjectMembership } from '@cfp/shared/schemas';
-import { interestKey, projectBySlug, type InMemoryState } from '../store/memory/state.js';
+import { projectBySlug, type InMemoryState } from '../store/memory/state.js';
+import type { PrivateStore } from '../store/private/interface.js';
+import { isAgentAccount } from '../auth/agent-grant.js';
+import { hasActiveAdmin } from './memberships.js';
+import { reapplyAfter } from './project-application.js';
 import type { FtsEngine } from '../store/fts.js';
 import type { CallerSession } from './permissions.js';
 import { computeHelpWantedPermissions } from './permissions.js';
@@ -50,17 +54,34 @@ function parseSortSpec(
 export class HelpWantedService {
   readonly #state: InMemoryState;
   readonly #fts: FtsEngine;
+  readonly #privateStore: PrivateStore | undefined;
 
-  constructor(state: InMemoryState, fts: FtsEngine) {
+  constructor(state: InMemoryState, fts: FtsEngine, privateStore?: PrivateStore) {
     this.#state = state;
     this.#fts = fts;
+    this.#privateStore = privateStore;
   }
 
-  listForProject(
+  /** One role in the response shape for this caller. */
+  async serializeOne(role: HelpWantedRole, caller?: CallerSession): Promise<HelpWantedRoleResponse> {
+    const project = projectBySlug(this.#state, role.projectSlug)!;
+    return this.#serializeRole(role, project, this.#getMemberships(project.slug), caller, new Map());
+  }
+
+  async #activeAdmin(projectSlug: string, cache: Map<string, boolean>): Promise<boolean> {
+    let v = cache.get(projectSlug);
+    if (v === undefined) {
+      v = this.#privateStore ? await hasActiveAdmin(this.#state, this.#privateStore, projectSlug) : false;
+      cache.set(projectSlug, v);
+    }
+    return v;
+  }
+
+  async listForProject(
     projectSlug: string,
     opts: ProjectHelpWantedListOptions,
     caller?: CallerSession,
-  ): { items: HelpWantedRoleResponse[]; totalItems: number } | { error: 'not_found' | 'invalid_sort' | 'invalid_filter' } {
+  ): Promise<{ items: HelpWantedRoleResponse[]; totalItems: number } | { error: 'not_found' | 'invalid_sort' | 'invalid_filter' }> {
     const sortSpec = parseSortSpec(opts.sort ?? '-createdAt', PROJECT_HELP_ALLOWED_SORT);
     if (!sortSpec) return { error: 'invalid_sort' };
 
@@ -99,15 +120,17 @@ export class HelpWantedService {
     const slice = roles.slice((page - 1) * perPage, page * perPage);
 
     const memberships = this.#getMemberships(project.slug);
-    const items = slice.map((role) => this.#serializeRole(role, project, memberships, caller));
+    const cache = new Map<string, boolean>();
+    const items: HelpWantedRoleResponse[] = [];
+    for (const role of slice) items.push(await this.#serializeRole(role, project, memberships, caller, cache));
 
     return { items, totalItems };
   }
 
-  globalBrowse(
+  async globalBrowse(
     opts: GlobalHelpWantedOptions,
     caller?: CallerSession,
-  ): { items: HelpWantedRoleResponse[]; totalItems: number; facets: { byTech: Array<{ tag: string; count: number }>; byTopic: Array<{ tag: string; count: number }> } } | { error: 'invalid_sort' | 'invalid_filter' } {
+  ): Promise<{ items: HelpWantedRoleResponse[]; totalItems: number; facets: { byTech: Array<{ tag: string; count: number }>; byTopic: Array<{ tag: string; count: number }> } } | { error: 'invalid_sort' | 'invalid_filter' }> {
     const sortSpec = parseSortSpec(opts.sort ?? '-createdAt', GLOBAL_HELP_ALLOWED_SORT);
     if (!sortSpec) return { error: 'invalid_sort' };
 
@@ -181,41 +204,46 @@ export class HelpWantedService {
     const perPage = Math.min(100, Math.max(1, opts.perPage ?? 30));
     const slice = roles.slice((page - 1) * perPage, page * perPage);
 
-    const items = slice.map((role) => {
+    const cache = new Map<string, boolean>();
+    const items: HelpWantedRoleResponse[] = [];
+    for (const role of slice) {
       const project = projectBySlug(this.#state, role.projectSlug)!;
-      const memberships = this.#getMemberships(role.projectSlug);
-      return this.#serializeRole(role, project, memberships, caller);
-    });
+      items.push(await this.#serializeRole(role, project, this.#getMemberships(role.projectSlug), caller, cache));
+    }
 
     return { items, totalItems, facets };
   }
 
-  #serializeRole(
+  async #serializeRole(
     role: HelpWantedRole,
     project: Project,
     memberships: ProjectMembership[],
-    caller?: CallerSession,
-  ): HelpWantedRoleResponse {
+    caller: CallerSession | undefined,
+    activeAdminCache: Map<string, boolean>,
+  ): Promise<HelpWantedRoleResponse> {
     const postedBy = this.#state.people.get(role.postedById) ?? null;
-    const filledBy = role.filledById ? (this.#state.people.get(role.filledById) ?? null) : null;
-
-    const interestCount = this.#state.interestByRole.get(role.id)?.size ?? 0;
-
-    const alreadyExpressedInterest = caller
-      ? this.#state.interestByRoleAndPerson.has(interestKey(role.id, caller.slug))
-      : false;
+    const filledBy = role.filledByIds
+      .map((id) => this.#state.people.get(id))
+      .filter((p): p is NonNullable<typeof p> => p !== undefined);
 
     const tagAssignments = [...(this.#state.tagAssignmentsByTaggable.get(role.id) ?? [])]
       .map((taId) => this.#state.tagAssignments.get(taId))
       .filter((ta): ta is NonNullable<typeof ta> => ta !== undefined);
 
-    const permissions = computeHelpWantedPermissions(
-      caller,
-      role,
-      project,
-      memberships,
-      alreadyExpressedInterest,
-    );
+    const activeAdmin = await this.#activeAdmin(project.slug, activeAdminCache);
+    const own = caller ? memberships.find((m) => m.personSlug === caller.slug) : undefined;
+    const permissions = computeHelpWantedPermissions(caller, role, project, memberships, {
+      hasActiveAdmin: activeAdmin,
+      callerIsAgent: caller ? isAgentAccount(this.#state, caller.slug) : false,
+      reapplyWaitRunning: reapplyAfter(own, new Date()) !== null,
+    });
+    const viewer = caller
+      ? {
+          state: own?.state ?? null,
+          appliedForThis:
+            own?.state === 'applicant' && own.application?.status === 'open' && own.application.roleIds.includes(role.id),
+        }
+      : null;
 
     return serializeHelpWantedRole(role, {
       project,
@@ -223,8 +251,9 @@ export class HelpWantedService {
       filledBy,
       tagAssignments,
       allTags: this.#state.tags,
-      interestCount,
       permissions,
+      viewer,
+      projectHasActiveAdmin: activeAdmin,
     });
   }
 

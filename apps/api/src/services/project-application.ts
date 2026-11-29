@@ -28,6 +28,7 @@ import { StateApply } from '../store/state-apply.js';
 import type { DualStoreTx } from '../store/store.js';
 import { hasActiveAdmin, membershipOf, membershipsOfPerson, membershipsOfProject } from './memberships.js';
 import { asFollower, checkRole, refuseAgent } from './project-membership.write.js';
+import { filledWith } from './help-wanted.write.js';
 import { serializePersonAvatar, type PersonAvatar } from './serializers/common.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -351,7 +352,7 @@ export class ProjectApplicationService {
     tx: DualStoreTx,
     projectSlug: string,
     personSlug: string,
-    input: { role?: string | null; isAdmin?: boolean },
+    input: { role?: string | null; isAdmin?: boolean; fillRoleIds?: string[] },
     session: SessionContext,
     now: Date = new Date(),
   ): Promise<DecideResult> {
@@ -359,6 +360,14 @@ export class ProjectApplicationService {
     checkRole(input.role);
     if (input.isAdmin === true) refuseAgent(this.#state, applicant);
     const app = existing.application!;
+    // "Mark filled": a subset of the needs this application picked that are still open.
+    const toFill = [...new Set(input.fillRoleIds ?? [])].map((id) => {
+      const role = this.#state.helpWantedRoles.get(id);
+      if (!role || !app.roleIds.includes(id) || role.projectSlug !== project.slug || role.status !== 'open') {
+        throw new ApiValidationError('fillRoleIds must be open needs this application picked', { fillRoleIds: 'invalid' });
+      }
+      return role;
+    });
     const firstNeed = app.roleIds.length > 0 ? this.#state.helpWantedRoles.get(app.roleIds[0]!) : undefined;
     const role = input.role === undefined ? (firstNeed?.title ?? null) : input.role;
     const at = iso(now);
@@ -374,7 +383,13 @@ export class ProjectApplicationService {
       updatedAt: at,
     });
     await tx.public['project-memberships'].upsert(membership);
-    return { membership, stateApply: new StateApply().upsertMembership(membership), project, applicant };
+    const stateApply = new StateApply().upsertMembership(membership);
+    // The fills ride in the same commit as the accept.
+    for (const role of filledWith(toFill, applicant.id, at)) {
+      await tx.public['help-wanted-roles'].upsert(role);
+      stateApply.upsertHelpWantedRole(role);
+    }
+    return { membership, stateApply, project, applicant };
   }
 
   /** close by an admin ("Close application") — applicant → follower, `closedBy = admin`. */

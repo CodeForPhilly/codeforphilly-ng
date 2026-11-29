@@ -1,31 +1,27 @@
 /**
- * Help-wanted role writes:
- *  - POST   /api/projects/:slug/help-wanted                          (project-admin | staff)
- *  - PATCH  /api/projects/:slug/help-wanted/:roleId                  (poster | project-admin | staff)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/express-interest (user, rate-cap)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/fill             (project-admin | staff)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/close            (project-admin | staff)
- *  - POST   /api/projects/:slug/help-wanted/:roleId/reopen           (project-admin | staff)
+ * Help-wanted role (need) writes, all project-admin | staff
+ * (specs/api/projects-help-wanted.md):
+ *  - POST   /api/projects/:slug/help-wanted
+ *  - PATCH  /api/projects/:slug/help-wanted/:roleId
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/fill
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/close
+ *  - POST   /api/projects/:slug/help-wanted/:roleId/reopen
  *
- * Side effects per specs/behaviors/help-wanted-roles.md:
- *  - fill with attribution → adds the person as a project member if not yet
- *    (Notifier is invoked by the route after commit.)
- *  - express-interest → 30-day rate cap per (roleId, personSlug); notification
- *    fan-out happens after commit
+ * Filling names members only and never adds anyone to the project
+ * (specs/behaviors/help-wanted-roles.md → Side effects): the ways in are an
+ * accepted application, whose "mark filled" fills in the same commit, or an
+ * admin's add.
  */
 import { uuidv7 } from 'uuidv7';
 import {
-  HelpWantedInterestExpressionSchema,
   HelpWantedRoleSchema,
-  ProjectMembershipSchema,
-  type HelpWantedInterestExpression,
   type HelpWantedRole,
   type Person,
   type Project,
   type ProjectMembership,
 } from '@cfp/shared/schemas';
 import type { DualStoreTx } from '../store/store.js';
-import { interestKey, type InMemoryState } from '../store/memory/state.js';
+import { personBySlug, type InMemoryState } from '../store/memory/state.js';
 import { StateApply } from '../store/state-apply.js';
 import { ApiNotFoundError, ApiValidationError, ConflictError } from '../lib/errors.js';
 import { requireAuth } from '../auth/require.js';
@@ -33,7 +29,36 @@ import type { SessionContext } from '../auth/middleware.js';
 import { applyTagsForEntity, type TagAssignmentInput, type TagNamespace } from './tag.write.js';
 
 const MAX_DESCRIPTION = 4_000;
-const INTEREST_RATE_CAP_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** `detailsUrl`: an https URL, or null/absent. */
+function checkDetailsUrl(url: string | null | undefined): void {
+  if (url === undefined || url === null || url === '') return;
+  let ok = false;
+  try {
+    ok = new URL(url).protocol === 'https:';
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new ApiValidationError('detailsUrl must be an https URL', { detailsUrl: 'invalid' });
+}
+
+/**
+ * Fill these needs with `person` (they must already be members), as part of
+ * another write: accepting an application with "mark filled". Returns the
+ * updated roles; the caller upserts them.
+ */
+export function filledWith(roles: readonly HelpWantedRole[], personId: string, now: string): HelpWantedRole[] {
+  return roles.map((role) =>
+    HelpWantedRoleSchema.parse({
+      ...role,
+      status: 'filled',
+      filledByIds: [...new Set([...role.filledByIds, personId])],
+      filledAt: now,
+      closedAt: null,
+      updatedAt: now,
+    }),
+  );
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -53,12 +78,14 @@ export class HelpWantedWriteService {
       title: string;
       description: string;
       commitmentHoursPerWeek?: number | null;
+      detailsUrl?: string | null;
       tags?: { topic?: string[]; tech?: string[]; event?: string[] };
     },
     session: SessionContext,
   ): Promise<{ role: HelpWantedRole; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     requireAuth('project-admin | staff', { session, project, memberships });
+    checkDetailsUrl(input.detailsUrl);
 
     if (!input.title || input.title.length < 1 || input.title.length > 120) {
       throw new ApiValidationError('title required, 1-120 chars', { title: 'required' });
@@ -90,7 +117,9 @@ export class HelpWantedWriteService {
       title: input.title,
       description: input.description,
       commitmentHoursPerWeek: input.commitmentHoursPerWeek ?? null,
+      detailsUrl: input.detailsUrl || null,
       status: 'open',
+      filledByIds: [],
       createdAt: now,
       updatedAt: now,
     });
@@ -123,20 +152,16 @@ export class HelpWantedWriteService {
       title?: string;
       description?: string;
       commitmentHoursPerWeek?: number | null;
+      detailsUrl?: string | null;
       tags?: { topic?: string[]; tech?: string[]; event?: string[] };
     },
     session: SessionContext,
   ): Promise<{ role: HelpWantedRole; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     const existing = this.#roleOrThrow(project.slug, roleId);
-
-    // Poster, project maintainer, or staff can edit. Use a two-step check:
-    // first try maintainer | staff, fall back to a per-poster check.
-    if (session.person?.id !== existing.postedById) {
-      requireAuth('project-admin | staff', { session, project, memberships });
-    } else {
-      requireAuth('user', { session });
-    }
+    // A poster who is no longer an admin can no longer edit their role.
+    requireAuth('project-admin | staff', { session, project, memberships });
+    checkDetailsUrl(input.detailsUrl);
 
     if (input.title !== undefined && (input.title.length < 1 || input.title.length > 120)) {
       throw new ApiValidationError('title 1-120 chars', { title: 'invalid' });
@@ -158,6 +183,7 @@ export class HelpWantedWriteService {
         input.commitmentHoursPerWeek === undefined
           ? (existing.commitmentHoursPerWeek ?? null)
           : input.commitmentHoursPerWeek,
+      detailsUrl: input.detailsUrl === undefined ? (existing.detailsUrl ?? null) : input.detailsUrl || null,
       updatedAt: nowIso(),
     });
 
@@ -185,127 +211,46 @@ export class HelpWantedWriteService {
     return { role: updated, stateApply };
   }
 
-  async expressInterest(
-    tx: DualStoreTx,
-    projectSlug: string,
-    roleId: string,
-    input: { message?: string | null },
-    session: SessionContext,
-  ): Promise<{
-    role: HelpWantedRole;
-    project: Project;
-    poster: Person | null;
-    expression: HelpWantedInterestExpression;
-    stateApply: StateApply;
-  }> {
-    requireAuth('user', { session });
-    const { project } = this.#projectOrThrow(projectSlug);
-    const role = this.#roleOrThrow(project.slug, roleId);
-
-    if (role.status !== 'open') {
-      throw new ConflictError('Role is not open', 'role_not_open');
-    }
-
-    // 30-day rate cap per (roleId, personSlug)
-    const existingId = this.#state.interestByRoleAndPerson.get(
-      interestKey(role.id, session.person!.slug),
-    );
-    if (existingId) {
-      const existing = this.#state.helpWantedInterest.get(existingId);
-      if (existing) {
-        const elapsed = Date.now() - new Date(existing.createdAt).getTime();
-        if (elapsed < INTEREST_RATE_CAP_MS) {
-          throw new ConflictError(
-            'You already expressed interest in this role recently',
-            'already_expressed',
-          );
-        }
-      }
-    }
-
-    if (input.message !== undefined && input.message !== null && input.message.length > 2_000) {
-      throw new ApiValidationError('message <= 2000 chars', { message: 'too_long' });
-    }
-
-    const now = nowIso();
-    const expression: HelpWantedInterestExpression = HelpWantedInterestExpressionSchema.parse({
-      id: uuidv7(),
-      roleId: role.id,
-      personSlug: session.person!.slug,
-      message: input.message ?? null,
-      createdAt: now,
-    });
-
-    await tx.public['help-wanted-interest'].upsert(expression);
-
-    const stateApply = new StateApply().upsertInterest(expression);
-    const poster = this.#state.people.get(role.postedById) ?? null;
-
-    return { role, project, poster, expression, stateApply };
-  }
-
+  /**
+   * fill — names zero or more members in `filledByIds`; unless `keepOpen`,
+   * the need moves to `filled`. Never creates a membership.
+   */
   async fill(
     tx: DualStoreTx,
     projectSlug: string,
     roleId: string,
-    input: { filledBySlug?: string | null },
+    input: { filledBySlugs?: string[]; keepOpen?: boolean },
     session: SessionContext,
-  ): Promise<{
-    role: HelpWantedRole;
-    project: Project;
-    filledBy: Person | null;
-    poster: Person | null;
-    stateApply: StateApply;
-  }> {
+  ): Promise<{ role: HelpWantedRole; project: Project; filledBy: Person[]; stateApply: StateApply }> {
     const { project, memberships } = this.#projectOrThrow(projectSlug);
     const role = this.#roleOrThrow(project.slug, roleId);
     requireAuth('project-admin | staff', { session, project, memberships });
 
-    let filledBy: Person | null = null;
-    if (input.filledBySlug) {
-      const personId = this.#state.personIdBySlug.get(input.filledBySlug);
-      if (!personId) {
-        throw new ApiNotFoundError(`Person '${input.filledBySlug}' not found`);
+    const filledBy: Person[] = [];
+    for (const slug of [...new Set(input.filledBySlugs ?? [])]) {
+      const person = personBySlug(this.#state, slug);
+      const isMember = memberships.some((m) => m.personSlug === slug && m.state === 'member');
+      if (!person || person.deletedAt || !isMember) {
+        throw new ApiValidationError(
+          `'${slug}' is not a member of this project; add them or accept their application first`,
+          { filledBySlugs: 'not_a_member' },
+          'not_a_member',
+        );
       }
-      filledBy = this.#state.people.get(personId) ?? null;
-      if (!filledBy) throw new ApiNotFoundError(`Person '${input.filledBySlug}' not found`);
+      filledBy.push(person);
     }
 
     const now = nowIso();
+    const keepOpen = input.keepOpen === true;
     const updated: HelpWantedRole = HelpWantedRoleSchema.parse({
       ...role,
-      status: 'filled',
-      filledAt: now,
-      filledById: filledBy?.id ?? null,
-      closedAt: null,
+      filledByIds: [...new Set([...(keepOpen ? role.filledByIds : []), ...filledBy.map((p) => p.id)])],
+      ...(keepOpen ? {} : { status: 'filled', filledAt: now, closedAt: null }),
       updatedAt: now,
     });
 
     await tx.public['help-wanted-roles'].upsert(updated);
-
-    const stateApply = new StateApply().upsertHelpWantedRole(updated);
-
-    // Membership side-effect
-    if (filledBy && !memberships.some((m) => m.personSlug === filledBy!.slug)) {
-      // Replaced by members-only fills in plans/needs-on-applications.md.
-      const membership: ProjectMembership = ProjectMembershipSchema.parse({
-        id: uuidv7(),
-        projectSlug: project.slug,
-        personSlug: filledBy.slug,
-        state: 'member',
-        role: `Help-wanted: ${role.title}`,
-        via: 'added',
-        followedAt: now,
-        joinedAt: now,
-        createdAt: now,
-        updatedAt: now,
-      });
-      await tx.public['project-memberships'].upsert(membership);
-      stateApply.upsertMembership(membership);
-    }
-
-    const poster = this.#state.people.get(role.postedById) ?? null;
-    return { role: updated, project, filledBy, poster, stateApply };
+    return { role: updated, project, filledBy, stateApply: new StateApply().upsertHelpWantedRole(updated) };
   }
 
   async close(
@@ -346,7 +291,7 @@ export class HelpWantedWriteService {
       ...role,
       status: 'open',
       filledAt: null,
-      filledById: null,
+      filledByIds: [],
       closedAt: null,
       updatedAt: nowIso(),
     });

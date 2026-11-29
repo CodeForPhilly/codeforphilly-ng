@@ -146,7 +146,7 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
     projectUpdates: new ProjectUpdateService(state),
     projectBuzz: new ProjectBuzzService(state),
     blogPosts: new BlogPostService(state),
-    helpWanted: new HelpWantedService(state, fts),
+    helpWanted: new HelpWantedService(state, fts, fastify.store.private),
     events: new EventService(state),
     eventSeries: new EventSeriesService(state),
     eventsWrite: new EventWriteService(state),

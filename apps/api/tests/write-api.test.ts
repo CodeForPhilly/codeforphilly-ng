@@ -456,29 +456,7 @@ describe('Help-wanted', () => {
     expect(body.data.some((r) => r.title === 'iOS developer')).toBe(true);
   });
 
-  it('express-interest enforces the 30-day rate cap', async () => {
-    const cookie = await userCookie(fixtures.personId);
-    const first = await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: { message: 'interested' },
-    });
-    expect(first.statusCode).toBe(202);
-
-    const dup = await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: { message: 'still interested' },
-    });
-    expect(dup.statusCode).toBe(409);
-    expect(dup.json<{ error: { code: string } }>().error.code).toBe('already_expressed');
-  });
-
-  it('fill with attribution creates a membership for filledBy', async () => {
-    // The fixture's person is already a member; use a different person isn't
-    // possible without an importer. Assert the no-attribution path here.
+  it('fill without attribution marks the role filled (fuller cases in needs.test.ts)', async () => {
     const cookie = await userCookie(fixtures.personId);
     const res = await app!.inject({
       method: 'POST',
@@ -487,27 +465,21 @@ describe('Help-wanted', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(200);
-    const body = res.json<{ data: { status: string; filledBy: unknown | null } }>();
+    const body = res.json<{ data: { status: string; filledBy: unknown[] } }>();
     expect(body.data.status).toBe('filled');
   });
 
-  it('cannot express interest on a filled role', async () => {
+  it('express-interest is retired: 410 gone', async () => {
     const cookie = await userCookie(fixtures.personId);
-    await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/fill`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: {},
-    });
     const res = await app!.inject({
       method: 'POST',
       url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
       headers: { cookie, 'content-type': 'application/json' },
       payload: { message: 'hi' },
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json<{ error: { code: string } }>().error.code).toBe('role_not_open');
+    expect(res.statusCode).toBe(410);
   });
+
 });
 
 // ---------------------------------------------------------------------------

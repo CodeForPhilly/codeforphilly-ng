@@ -66,8 +66,8 @@ export interface BuzzPermissions {
 
 export interface HelpWantedPermissions {
   readonly canEdit: boolean;
-  readonly canExpressInterest: boolean;
-  readonly alreadyExpressedInterest: boolean;
+  /** The caller may apply to the project now, and the role is open. */
+  readonly canApply: boolean;
   readonly canFill: boolean;
   readonly canClose: boolean;
 }
@@ -224,19 +224,17 @@ export function computeHelpWantedPermissions(
   caller: CallerSession | undefined,
   role: HelpWantedRole,
   project: Project,
-  memberships: ProjectMembership[],
-  alreadyExpressedInterest: boolean,
+  memberships: readonly ProjectMembership[],
+  ctx: ProjectPermissionContext = {},
 ): HelpWantedPermissions {
   const staff = isStaff(caller);
-  const maintainer = isProjectAdminOf(caller, project, memberships);
-  const isPoster = caller !== undefined && caller.id === role.postedById;
-  const authenticated = caller !== undefined;
-
+  const admin = isProjectAdminOf(caller, project, memberships);
+  const projectPerms = computeProjectPermissions(caller, project, memberships, ctx);
   return {
-    canEdit: isPoster || maintainer || staff,
-    canExpressInterest: authenticated && role.status === 'open' && !alreadyExpressedInterest,
-    alreadyExpressedInterest,
-    canFill: maintainer || staff,
-    canClose: maintainer || staff,
+    // A poster who is no longer an admin can no longer edit their role.
+    canEdit: admin || staff,
+    canApply: projectPerms.canApply && role.status === 'open',
+    canFill: admin || staff,
+    canClose: admin || staff,
   };
 }
