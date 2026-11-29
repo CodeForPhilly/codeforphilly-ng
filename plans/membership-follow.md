@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 depends: [membership-admins]
 specs:
   - specs/behaviors/project-membership.md
@@ -9,6 +9,7 @@ specs:
   - specs/behaviors/help-wanted-roles.md
   - specs/screens/project-detail.md
   - specs/screens/admin-members.md
+pr: 269
 ---
 
 # Plan: Follow a project
@@ -55,15 +56,15 @@ on `/admin/members`.
 
 ## Validation
 
-- [ ] Tests: follow creates a `follower` record and commit `Action: project-membership.follow`; following again changes nothing and makes no commit; unfollow deletes it; unfollow as applicant or member returns `409 not_a_follower`
-- [ ] Tests: `PATCH …/follow` toggles `muted` in every state and nothing else
-- [ ] `followerCount` counts follower and applicant records and leaves out a deactivated follower; no endpoint returns a follower's identity (checked against project, people and list responses)
-- [ ] Notifier test double: a new update emails each follower, applicant and member except the poster and muted records; the fourth post in 24 hours sends nothing
-- [ ] Posting an open need sends the same follower email
-- [ ] `/admin/members` footprint shows follows (count on the row when non-zero, list in the detail)
-- [ ] The Join block's member row offers Mute emails beside Leave (deferred from [`membership-admins`](membership-admins.md))
-- [ ] Browser: as a signed-in non-member, Follow, see "Following ✓" and the count rise, Mute, Unfollow
-- [ ] `npm run type-check && npm run lint && npm test` clean
+- [x] Tests: follow creates a `follower` record and commit `Action: project-membership.follow`; following again changes nothing and makes no commit; unfollow deletes it; unfollow as applicant or member returns `409 not_a_follower`
+- [x] Tests: `PATCH …/follow` toggles `muted` in every state and nothing else
+- [x] `followerCount` counts follower and applicant records and leaves out a deactivated follower; no endpoint returns a follower's identity (checked against project, people and list responses)
+- [x] Notifier test double: a new update emails each follower, applicant and member except the poster and muted records; the fourth post in 24 hours sends nothing
+- [x] Posting an open need sends the same follower email
+- [x] `/admin/members` footprint shows follows (count on the row when non-zero, list in the detail)
+- [x] The Join block's member row offers Mute emails beside Leave (deferred from [`membership-admins`](membership-admins.md))
+- [x] Browser: as a signed-in non-member, Follow, see "Following ✓" and the count rise, Mute, Unfollow
+- [x] `npm run type-check && npm run lint && npm test` clean
 
 ## Risks / unknowns
 
@@ -72,4 +73,30 @@ on `/admin/members`.
 
 ## Notes
 
+- **Spec fix in this PR.** `admin-members.md` listed the row's counts shown
+  when non-zero without follows, though `api/moderation.md` counts them and
+  this plan shows them; fixed in `docs(specs): show follows on the roster row
+  when non-zero`.
+- **Follower count is computed on read**, not kept as a running counter: the
+  project's records are already indexed by project, so counting follower and
+  applicant records whose person is not deactivated is cheap and cannot drift
+  on deactivate/reactivate. Behaviour is the one the Approach describes.
+- **The cap counts posts, not emails**: each update or need post takes one of
+  the project's three slots per rolling 24 hours, whatever the number of
+  recipients. A post with nobody to tell takes no slot. The counter is
+  in-process and resets on restart.
+- Follower email goes out after the post's commit, fire-and-forget; the
+  notifier test double (a spy on `app.notifier`) sees each send.
+- Muting is `PATCH /follow` with `Action: project-membership.update` (the
+  transition list has no separate mute action).
+- Following when you already hold a record in any state answers `200` with
+  that record and makes no commit; the route checks before it takes the
+  write lock.
+- Browser check done against a local app on a throwaway data repo of
+  made-up people: as a signed-in non-member, Follow → "Following ✓" with
+  "1 following", Mute (record `muted = true`), Unfollow (back to Follow);
+  as a member, Mute emails from the member row.
+
 ## Follow-ups
+
+None.
