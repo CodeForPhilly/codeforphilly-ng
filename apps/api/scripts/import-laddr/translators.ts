@@ -447,7 +447,6 @@ export function translateProject(row: RawProject, ctx: TranslateCtx): Project {
     title,
     overview: nonEmptyStr(row.README) ?? undefined,
     stage: normalizeStage(nonEmptyStr(row.Stage), ctx.warnings, legacyId),
-    maintainerId: maintainerId ?? undefined,
     usersUrl: validHttps(nonEmptyStr(row.UsersUrl)) ?? undefined,
     developersUrl: validHttps(nonEmptyStr(row.DevelopersUrl)) ?? undefined,
     chatChannel: normalizeChatChannel(nonEmptyStr(row.ChatChannel)) ?? undefined,
@@ -504,8 +503,8 @@ export interface MembershipResult {
 
 /**
  * Translate a project-membership row. `projectMaintainerLegacyId` is the
- * project's `MaintainerID` so we can denormalize `isMaintainer` per the data
- * model (`ProjectMembership.isMaintainer == (Project.maintainerId == personId)`).
+ * project's laddr `MaintainerID`: that person's membership becomes a project
+ * admin (specs/data-model.md → ProjectMembership).
  */
 export function translateMembership(
   row: RawMembership,
@@ -525,15 +524,20 @@ export function translateMembership(
 
   const joinedAt = epochToIsoOr(row.Created, ctx.now);
   const role = nonEmptyStr(row.Role);
-  const isMaintainer = projectMaintainerLegacyId === personLegacyId;
+  // laddr's maintainer becomes a project admin (specs/behaviors/project-membership.md
+  // → Migration from single maintainers); every laddr membership is a member.
+  const isAdmin = projectMaintainerLegacyId === personLegacyId;
 
   return {
     membership: {
       id: idFor(ctx, `project-memberships/${projectLegacyId}-${personLegacyId}`),
       projectSlug,
       personSlug,
+      state: 'member',
+      isAdmin,
       role: role ?? undefined,
-      isMaintainer,
+      via: 'legacy',
+      followedAt: joinedAt,
       joinedAt,
       createdAt: joinedAt,
       updatedAt: joinedAt,

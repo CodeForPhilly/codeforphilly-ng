@@ -332,7 +332,8 @@ function MemberRowView({
     fp.updates ? `${fp.updates} update${fp.updates === 1 ? '' : 's'}` : null,
     fp.buzz ? `${fp.buzz} buzz` : null,
     fp.blogPosts ? `${fp.blogPosts} post${fp.blogPosts === 1 ? '' : 's'}` : null,
-    fp.helpWantedInterest ? `${fp.helpWantedInterest} help-wanted` : null,
+    fp.applications ? `${fp.applications} application${fp.applications === 1 ? '' : 's'}` : null,
+    fp.follows ? `${fp.follows} follow${fp.follows === 1 ? '' : 's'}` : null,
     fp.rsvps ? `${fp.rsvps} RSVP${fp.rsvps === 1 ? '' : 's'}` : null,
     `${fp.tags} tag${fp.tags === 1 ? '' : 's'}`,
   ].filter(Boolean);
@@ -455,7 +456,25 @@ function MemberDetailView({ slug }: { slug: string }) {
           'Projects',
           footprint.memberships.map((m) => (
             <li key={`${m.project.slug}-${m.joinedAt}`}>
-              <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role}, joined {formatAbsoluteDate(m.joinedAt)}
+              <Link to={`/projects/${m.project.slug}`} className="hover:underline">{m.project.title}</Link> — {m.role ?? 'member'}
+              {m.isAdmin ? ', admin' : ''}, joined {formatAbsoluteDate(m.joinedAt)}
+            </li>
+          )),
+        )}
+        {section(
+          'Applications',
+          (footprint.applications ?? []).map((a) => (
+            <li key={a.project.slug}>
+              <Link to={`/projects/${a.project.slug}`} className="hover:underline">{a.project.title}</Link> — {a.status}
+              {a.closedBy ? ` (closed by ${a.closedBy})` : ''}, applied {formatAbsoluteDate(a.submittedAt)}
+            </li>
+          )),
+        )}
+        {section(
+          'Follows',
+          (footprint.follows ?? []).map((f) => (
+            <li key={f.project.slug}>
+              <Link to={`/projects/${f.project.slug}`} className="hover:underline">{f.project.title}</Link> — following since {formatAbsoluteDate(f.followedAt)}
             </li>
           )),
         )}
@@ -477,12 +496,6 @@ function MemberDetailView({ slug }: { slug: string }) {
           'Blog posts',
           footprint.blogPosts.map((bp) => (
             <li key={bp.slug}><Link to={`/blog/${bp.slug}`} className="hover:underline">{bp.title}</Link>, {formatAbsoluteDate(bp.postedAt)}</li>
-          )),
-        )}
-        {section(
-          'Help-wanted interest',
-          footprint.helpWantedInterest.map((i, idx) => (
-            <li key={idx}>{i.role.title} on {i.project.title}, {formatAbsoluteDate(i.createdAt)}</li>
           )),
         )}
         {section(

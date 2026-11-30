@@ -75,13 +75,17 @@ the agent account deletes its lines with the rest of its private data.
     "status": "ok", "checkedAt": "2026-09-18T20:00:00Z"
   },
   "lastSlackSsoAt": "2026-09-18T01:12:00Z",
+  "slack": { "teamId": "T…", "userId": "U…", "linkedAt": "2026-11-20T…", "via": "auto", "verifiedAt": "2026-11-20T…" },
   "emailBounce": { "type": "HardBounce", "bouncedAt": "2026-09-10T...", "description": "…", "inactive": true },
   "updatedAt": "2026-05-15T18:42:00Z"
 }
 ```
 
-The three trailing fields are optional and exist for staff moderation
-([api/moderation.md](../api/moderation.md)):
+`slack` is optional: the verified link to a Slack user, set and cleared only by
+[api/slack-link.md](../api/slack-link.md); it is what an agent's Slack user id
+resolves through. `slackAutoLinkOptOutAt` (optional) records that the member
+disconnected, so the automatic link leaves them alone. The other three trailing fields are optional and exist for
+staff moderation ([api/moderation.md](../api/moderation.md)):
 
 - `github` — what GitHub said about the linked account, captured at every GitHub
   sign-in ([api/auth.md](../api/auth.md)) and refreshed by the roster's probe
@@ -181,6 +185,8 @@ The filesystem backend doesn't replicate versioning. Dev mode is lossy by design
 - **Authentication credentials** (passwords, hashed or otherwise) for the *active* system. v1 has no password auth — only GitHub OAuth — so this is trivially true. The `legacy-passwords.jsonl` is the one exception, drains to zero, and is treated as one-shot migration data.
 - **Auth tokens.** JWT signing keys live in the deploy environment, not the bucket. Revocation state is in-memory only (see [behaviors/authorization.md](authorization.md)). Agent grant tokens are not stored either — only their hashes (above).
 - **Public records.** Anything that the public site displays — project READMEs, member profiles, tags, help-wanted listings — stays in the public gitsheets repo.
+- **Project follows and applications.** They are `project-memberships` records in the public repo by decision ([project-membership.md](project-membership.md)); the site limits who sees them, but they hold nothing private. The one private piece of that flow is an admin's closing note, which is emailed and never stored at all.
+- **Slack linking codes.** Held in memory only, hashed, for ten minutes.
 
 ## Audit
 

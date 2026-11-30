@@ -11,7 +11,7 @@ const SAMPLE_PROJECT = {
   summary: 'A great civic project',
   stage: 'maintaining',
   overviewExcerpt: 'Overview excerpt',
-  maintainer: null,
+  admins: [],
   memberCount: 0,
   members: [],
   links: { usersUrl: null, developersUrl: null, chatChannel: null },

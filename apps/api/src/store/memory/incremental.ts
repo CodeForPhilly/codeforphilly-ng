@@ -17,7 +17,6 @@ import {
   indexEvent,
   indexEventRsvp,
   indexEventSeries,
-  indexHelpWantedInterest,
   indexHelpWantedRole,
   indexMembership,
   indexPerson,
@@ -34,7 +33,6 @@ import {
   unindexEvent,
   unindexEventRsvp,
   unindexEventSeries,
-  unindexHelpWantedInterest,
   unindexHelpWantedRole,
   unindexMembership,
   unindexPerson,
@@ -101,11 +99,6 @@ const HANDLERS = [
     index: indexHelpWantedRole,
     ftsRemove: (fts, r) => fts.removeHelpWanted(r.id),
     ftsAdd: (fts, r) => fts.upsertHelpWanted(r.id, r.title, r.description),
-  }),
-  handler({
-    sheet: 'help-wanted-interest',
-    unindex: unindexHelpWantedInterest,
-    index: indexHelpWantedInterest,
   }),
   handler({
     sheet: 'slug-history',

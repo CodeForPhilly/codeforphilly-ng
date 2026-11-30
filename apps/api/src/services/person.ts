@@ -197,7 +197,9 @@ export class PersonService {
   }
 
   #serializeListItem(person: Person): PersonListItem {
-    const memberOfCount = this.#state.membershipsByPerson.get(person.slug)?.size ?? 0;
+    const memberships = this.#getMembershipsForPerson(person.slug);
+    const memberOfCount = memberships.length;
+    const adminOfCount = memberships.filter((m) => m.isAdmin).length;
 
     const tagAssignments = [...(this.#state.tagAssignmentsByTaggable.get(person.id) ?? [])]
       .map((taId) => this.#state.tagAssignments.get(taId))
@@ -205,16 +207,24 @@ export class PersonService {
 
     return serializePersonListItem(person, {
       memberOfCount,
+      adminOfCount,
       tagAssignments,
       allTags: this.#state.tags,
     });
   }
 
+  /**
+   * The person's `member` records, admin first then newest joined. Follows
+   * and applications are never listed, on anyone's profile.
+   */
   #getMembershipsForPerson(personSlug: string): ProjectMembership[] {
     const mIds = this.#state.membershipsByPerson.get(personSlug) ?? new Set();
     return [...mIds]
       .map((id) => this.#state.projectMemberships.get(id))
-      .filter((m): m is ProjectMembership => m !== undefined);
+      .filter((m): m is ProjectMembership => m !== undefined && m.state === 'member')
+      .sort((a, b) =>
+        a.isAdmin !== b.isAdmin ? (a.isAdmin ? -1 : 1) : (b.joinedAt ?? '').localeCompare(a.joinedAt ?? ''),
+      );
   }
 
   #getProjectsForMemberships(memberships: ProjectMembership[]): Map<string, Project> {

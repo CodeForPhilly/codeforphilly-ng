@@ -22,7 +22,6 @@ import {
   EventRsvpSchema,
   EventSchema,
   EventSeriesSchema,
-  HelpWantedInterestExpressionSchema,
   HelpWantedRoleSchema,
   PersonEvaluationSchema,
   PersonSchema,
@@ -49,17 +48,14 @@ interface SheetContract {
 
 export const SHEET_CONTRACTS = {
   people: { schema: PersonSchema, version: 1, title: 'Person' },
-  projects: { schema: ProjectSchema, version: 2, title: 'Project' },
-  'project-memberships': { schema: ProjectMembershipSchema, version: 2, title: 'Project membership' },
+  projects: { schema: ProjectSchema, version: 3, title: 'Project' },
+  'project-memberships': { schema: ProjectMembershipSchema, version: 3, title: 'Project membership' },
   'project-updates': { schema: ProjectUpdateSchema, version: 2, title: 'Project update' },
   'project-buzz': { schema: ProjectBuzzSchema, version: 2, title: 'Project buzz' },
   'blog-posts': { schema: BlogPostSchema, version: 1, title: 'Blog post' },
-  'help-wanted-roles': { schema: HelpWantedRoleSchema, version: 2, title: 'Help-wanted role' },
-  'help-wanted-interest': {
-    schema: HelpWantedInterestExpressionSchema,
-    version: 2,
-    title: 'Help-wanted interest expression',
-  },
+  // help-wanted-interest is retired (applications select needs instead); its
+  // published contracts stay in contracts/ unchanged, declared by no sheet.
+  'help-wanted-roles': { schema: HelpWantedRoleSchema, version: 3, title: 'Help-wanted role' },
   tags: { schema: TagSchema, version: 1, title: 'Tag' },
   'tag-assignments': { schema: TagAssignmentSchema, version: 1, title: 'Tag assignment' },
   'slug-history': { schema: SlugHistorySchema, version: 1, title: 'Slug history' },
@@ -70,7 +66,8 @@ export const SHEET_CONTRACTS = {
   // v1 was hand-authored before contracts were generated; v2 is the first
   // generated version (it adds the evaluatedAt datetime pattern).
   'person-evaluations': { schema: PersonEvaluationSchema, version: 2, title: 'Person evaluation' },
-  'agent-grants': { schema: AgentGrantSchema, version: 1, title: 'Agent grant' },
+  // v2 adds the Slack and applications scopes (specs/api/agents.md → Grants).
+  'agent-grants': { schema: AgentGrantSchema, version: 2, title: 'Agent grant' },
   'spam-purges': { schema: SpamPurgeSchema, version: 1, title: 'Spam purge' },
 } as const satisfies Record<string, SheetContract>;
 

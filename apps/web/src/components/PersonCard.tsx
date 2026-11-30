@@ -29,6 +29,7 @@ export function PersonCard({ person }: PersonCardProps) {
         {person.memberOfCount > 0 && (
           <p className="text-xs text-muted-foreground mt-0.5">
             Member of {person.memberOfCount} project{person.memberOfCount === 1 ? '' : 's'}
+            {person.adminOfCount > 0 && <>, admin of {person.adminOfCount}</>}
           </p>
         )}
         {person.tags.length > 0 && (

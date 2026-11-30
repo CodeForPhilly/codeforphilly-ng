@@ -11,6 +11,7 @@ import { ProjectDetail } from '@/screens/ProjectDetail';
 import { ProjectEdit } from '@/screens/ProjectEdit';
 import { ProjectBuzzNew } from '@/screens/ProjectBuzzNew';
 import { ProjectTableCard } from '@/screens/ProjectTableCard';
+import { ProjectApplications } from '@/screens/ProjectApplications';
 import { PeopleIndex } from '@/screens/PeopleIndex';
 import { PersonDetail } from '@/screens/PersonDetail';
 import { ProfileEdit } from '@/screens/ProfileEdit';
@@ -52,6 +53,7 @@ const router = createBrowserRouter([
       { path: '/projects/:slug', element: <ProjectDetail /> },
       { path: '/projects/:slug/edit', element: <ProjectEdit mode="edit" /> },
       { path: '/projects/:slug/table-card', element: <ProjectTableCard /> },
+      { path: '/projects/:slug/applications', element: <ProjectApplications /> },
       { path: '/projects/:slug/updates/:number', element: <ProjectDetail anchor="update" /> },
       { path: '/projects/:slug/buzz/:buzzSlug', element: <ProjectDetail anchor="buzz" /> },
       { path: '/projects/:slug/buzz/new', element: <ProjectBuzzNew /> },

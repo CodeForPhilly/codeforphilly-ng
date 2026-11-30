@@ -1,4 +1,4 @@
-"$id" = "https://codeforphilly.org/agent-grants/v1"
+"$id" = "https://codeforphilly.org/agent-grants/v2"
 "$schema" = "http://json-schema.org/draft-07/schema#"
 required = ["createdAt", "createdBySlug", "expiresAt", "id", "label", "personSlug", "scopes"]
 title = "Agent grant"
@@ -42,5 +42,5 @@ minItems = 1
 type = "array"
 
 [properties.scopes.items]
-enum = ["moderation:read", "moderation:vote", "moderation:purge"]
+enum = ["moderation:read", "moderation:vote", "moderation:purge", "slack:link", "projects:applications:read", "projects:applications:decide"]
 type = "string"

@@ -57,14 +57,6 @@ async function purgePersonRecords(
     }
   }
 
-  // 3. Cascade-delete help-wanted-interest.
-  for (const interest of state.helpWantedInterest.values()) {
-    if (interest.personSlug === existing.slug && !deleted.has(interest.id)) {
-      await tx.public['help-wanted-interest'].delete(interest);
-      stateApply.removeInterest(interest);
-    }
-  }
-
   // 3b. Cascade-delete event RSVPs (path: year/eventSlug/personSlug).
   for (const rsvpId of state.rsvpsByPerson.get(existing.slug) ?? new Set<string>()) {
     const rsvp = state.eventRsvps.get(rsvpId);

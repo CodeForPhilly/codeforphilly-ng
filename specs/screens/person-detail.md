@@ -32,10 +32,10 @@ For each membership:
 - Project title + slug (linked)
 - Stage badge
 - Role chip (e.g., "Designer") if present
-- "Maintainer" chip if `isMaintainer`
+- "Admin" chip if `isAdmin`
 - Joined date
 
-Ordered by `isMaintainer DESC, joinedAt DESC`. If empty: "Not a member of any projects yet." With a "Browse projects" link.
+Lists only memberships with `state = member` — never what a person follows or applied to, on anyone's profile including their own. Ordered by `isAdmin DESC, joinedAt DESC`. If empty: "Not a member of any projects yet." With a "Browse projects" link.
 
 ### Recent activity
 

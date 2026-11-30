@@ -55,7 +55,8 @@ See [data-model.md](../data-model.md#person).
   "fullName": "Chris Alfano",
   "avatarUrl": "https://...",
   "bioExcerpt": "First ~200 chars of bio, markdown stripped.",
-  "memberOfCount": 7,                       // active project memberships
+  "memberOfCount": 7,                       // projects where state = member
+  "adminOfCount": 2,                        // of those, isAdmin
   "tags": [{ "namespace": "tech", "slug": "typescript", "title": "TypeScript" }, ...],
   "createdAt": "..."
 }
@@ -85,11 +86,11 @@ See [data-model.md](../data-model.md#person).
   "accountLevel": "staff",                  // visible to self and staff only; "user" otherwise
   "deletedAt": null,                        // ISO timestamp if deactivated; null otherwise. Visible to self + staff only (always null to others)
   "tags": { "topic": [Tag, ...], "tech": [Tag, ...] },
-  "memberships": [
+  "memberships": [                          // state = member only; follows and applications are never listed
     {
       "project": { "slug": "squadquest", "title": "SquadQuest", "stage": "testing" },
       "role": "Founder",
-      "isMaintainer": true,
+      "isAdmin": true,
       "joinedAt": "..."
     }, ...
   ],
@@ -205,7 +206,7 @@ Self or staff. Clears `deletedAt`. Person becomes visible again.
 
 ## POST /api/people/:slug/purge
 
-Administrator-only. Atomically hard-deletes the person record and cascades: project-memberships, help-wanted-interest, event-rsvps, person tag-assignments, project-updates (authored), project-buzz (posted), and blog-posts (authored). It also hard-deletes every project the person created that nobody else touched, with all of that project's records — the rule is in [person-lifecycle.md](../behaviors/person-lifecycle.md#purge-cascading-hard-delete-admin-only). All in one gitsheets commit. Git-revertable.
+Administrator-only. Atomically hard-deletes the person record and cascades: project-memberships (every state), event-rsvps, person tag-assignments, project-updates (authored), project-buzz (posted), and blog-posts (authored). It also hard-deletes every project the person created that nobody else touched, with all of that project's records — the rule is in [person-lifecycle.md](../behaviors/person-lifecycle.md#purge-cascading-hard-delete-admin-only). All in one gitsheets commit. Git-revertable.
 
 Unlike the offline spam-prune (which nulls `authorId` on updates), purge DELETES the authored content — it is the on-demand garbage-collection path for spam accounts.
 
@@ -255,13 +256,15 @@ Administrator-only. What a purge of this person would delete beyond their own re
 
 ## Deactivated person placeholder
 
-When a deactivated person is referenced in a serialized response (e.g. project member, update author, blog author, help-wanted postedBy), the reference must be substituted with a placeholder rather than omitted, so counts and history stay coherent:
+When a deactivated person is referenced in a serialized response as the author or actor of something (e.g. update author, blog author, help-wanted postedBy), the reference must be substituted with a placeholder rather than omitted, so counts and history stay coherent:
 
 ```json
 { "slug": null, "fullName": "Deactivated user", "avatarUrl": null, "deactivated": true }
 ```
 
-This placeholder shape applies to the `PersonAvatar` reference type used in: project memberships, project-update `author`, project-buzz `postedBy`, help-wanted `postedBy`/`filledBy`, blog-post `author`, and event-rsvp `person`.
+Project memberships are not substituted: a deactivated member is left out of public member lists, and shown to project admins and staff with their name and `deactivated: true` ([projects.md](projects.md#project-shape)).
+
+This placeholder shape applies to the `PersonAvatar` reference type used in: project-update `author`, project-buzz `postedBy`, help-wanted `postedBy`/`filledBy`, application `decidedBy`, blog-post `author`, and event-rsvp `person`.
 
 ## POST /api/people/:slug/account-level
 

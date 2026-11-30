@@ -156,7 +156,7 @@ export class PersonWriteService {
     stateApply.upsertPerson(updated);
 
     if (newSlug !== existing.slug) {
-      // Memberships, interest, RSVPs and evaluations reference the person by
+      // Memberships, RSVPs and evaluations reference the person by
       // slug and live under it: move them in this same commit.
       await cascadeRename(tx, this.#state, stateApply, {
         target: 'people',
@@ -173,6 +173,8 @@ export class PersonWriteService {
         email: input.email.toLowerCase(),
         emailRefreshedAt: now,
         newsletter: existingProfile?.newsletter ?? null,
+        slack: existingProfile?.slack ?? null,
+        slackAutoLinkOptOutAt: existingProfile?.slackAutoLinkOptOutAt ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(profile);
@@ -277,7 +279,6 @@ export class PersonWriteService {
    * One transaction that hard-deletes:
    *   - the person record
    *   - all project-memberships for the person
-   *   - all help-wanted-interest expressions for the person
    *   - all tag-assignments where taggableType = 'person' + taggableId = personId
    *   - all project-updates authored by the person (DELETE, not null)
    *   - all project-buzz posted by the person (DELETE, not null)

@@ -17,14 +17,12 @@
  */
 import {
   EventRsvpSchema,
-  HelpWantedInterestExpressionSchema,
   PersonSchema,
   PrivateProfileSchema,
   ProjectMembershipSchema,
   SlugHistorySchema,
   type AccountClaimRequest,
   type EventRsvp,
-  type HelpWantedInterestExpression,
   type HelpWantedRole,
   type Person,
   type PrivateProfile,
@@ -35,7 +33,7 @@ import {
 } from '@cfp/shared/schemas';
 import { uuidv7 } from 'uuidv7';
 import type { DualStoreTx } from '../store/store.js';
-import { interestKey, rsvpKey, type InMemoryState } from '../store/memory/state.js';
+import { rsvpKey, type InMemoryState } from '../store/memory/state.js';
 import { StateApply } from '../store/state-apply.js';
 import type { PrivateStore } from '../store/private/index.js';
 import type {
@@ -45,9 +43,16 @@ import type {
 import { verifyLegacyPassword } from '../auth/legacy-password.js';
 import { isAgentAccount } from '../auth/agent-grant.js';
 import { GitHubAccountService } from './github-account.js';
+import { membershipOf, membershipsOfPerson } from './memberships.js';
 import type { ResolvedGitHubIdentity } from '../auth/github-client.js';
 
 const SLUG_HISTORY_TTL_DAYS = 90;
+
+/** How far along a record is: admin > member > applicant > follower. */
+function membershipRank(m: ProjectMembership): number {
+  if (m.state === 'member') return m.isAdmin ? 3 : 2;
+  return m.state === 'applicant' ? 1 : 0;
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -172,7 +177,7 @@ export class AccountClaimService {
         personId: person.id,
         slug: person.slug,
         fullName: person.fullName,
-        memberOfCount: this.#state.membershipsByPerson.get(person.slug)?.size ?? 0,
+        memberOfCount: membershipsOfPerson(this.#state, person.slug).filter((m) => m.state === 'member').length,
         lastActiveAt: person.updatedAt,
         matchedVia,
         matchedEmail,
@@ -365,7 +370,7 @@ export class AccountClaimService {
       personId: person.id,
       slug: person.slug,
       fullName: person.fullName,
-      memberOfCount: this.#state.membershipsByPerson.get(person.slug)?.size ?? 0,
+      memberOfCount: membershipsOfPerson(this.#state, person.slug).filter((m) => m.state === 'member').length,
       lastActiveAt: person.updatedAt,
       matchedVia,
       matchedEmail,
@@ -555,6 +560,8 @@ export class AccountClaimService {
       email: primaryEmail.toLowerCase(),
       emailRefreshedAt: now,
       newsletter: currentProfile?.newsletter ?? null,
+      slack: currentProfile?.slack ?? null,
+      slackAutoLinkOptOutAt: currentProfile?.slackAutoLinkOptOutAt ?? null,
       updatedAt: now,
     });
     tx.private.putProfile(profile);
@@ -584,20 +591,21 @@ export class AccountClaimService {
     const reMemberships: ProjectMembership[] = [];
     const removedMemberships: ProjectMembership[] = [];
     const requesterMembershipIds = this.#state.membershipsByPerson.get(requester.slug) ?? new Set();
-    for (const mId of requesterMembershipIds) {
+    for (const mId of [...requesterMembershipIds]) {
       const m = this.#state.projectMemberships.get(mId);
       if (!m) continue;
-      // If the claimed Person already has a membership in this project,
-      // drop the requester's duplicate rather than creating two.
-      const claimedMemberships = this.#state.membershipsByPerson.get(claimed.slug) ?? new Set();
-      const claimedHasIt = [...claimedMemberships].some((id) => {
-        const cm = this.#state.projectMemberships.get(id);
-        return cm?.projectSlug === m.projectSlug;
-      });
-      if (claimedHasIt) {
+      // Both hold a record on this project: keep the one further along
+      // (member over applicant over follower; admin over not) and delete the
+      // other (specs/behaviors/account-migration.md).
+      const theirs = membershipOf(this.#state, m.projectSlug, claimed.slug);
+      if (theirs && membershipRank(theirs) >= membershipRank(m)) {
         await tx.public['project-memberships'].delete(m);
         removedMemberships.push(m);
         continue;
+      }
+      if (theirs) {
+        await tx.public['project-memberships'].delete(theirs);
+        removedMemberships.push(theirs);
       }
       const updated: ProjectMembership = ProjectMembershipSchema.parse({ ...m, personSlug: claimed.slug });
       // Path template uses {projectSlug}/{personSlug}, so re-pointing the
@@ -629,31 +637,14 @@ export class AccountClaimService {
       if (r.postedById === requester.id) {
         updated = { ...(updated ?? r), postedById: claimed.id };
       }
-      if (r.filledById === requester.id) {
-        updated = { ...(updated ?? r), filledById: claimed.id };
+      if (r.filledByIds.includes(requester.id)) {
+        const ids = r.filledByIds.map((id) => (id === requester.id ? claimed.id : id));
+        updated = { ...(updated ?? r), filledByIds: [...new Set(ids)] };
       }
       if (updated) {
         await tx.public['help-wanted-roles'].upsert(updated);
         reRoles.push(updated);
       }
-    }
-
-    const reInterest: HelpWantedInterestExpression[] = [];
-    const removedInterest: HelpWantedInterestExpression[] = [];
-    for (const e of this.#state.helpWantedInterest.values()) {
-      if (e.personSlug !== requester.slug) continue;
-      // Dedupe: if the claimed Person already expressed interest in this role,
-      // drop the requester's row.
-      const claimedExisting = this.#state.interestByRoleAndPerson.get(interestKey(e.roleId, claimed.slug));
-      if (claimedExisting) {
-        await tx.public['help-wanted-interest'].delete(e);
-        removedInterest.push(e);
-        continue;
-      }
-      const updated = HelpWantedInterestExpressionSchema.parse({ ...e, personSlug: claimed.slug });
-      await tx.public['help-wanted-interest'].delete(e);
-      await tx.public['help-wanted-interest'].upsert(updated);
-      reInterest.push(updated);
     }
 
     // RSVPs reference the person by slug too: re-point them, dropping any for
@@ -715,6 +706,9 @@ export class AccountClaimService {
         email: requesterProfile.email,
         emailRefreshedAt: now,
         newsletter: claimedProfile?.newsletter ?? requesterProfile.newsletter ?? null,
+        // Same human: a Slack link made from either account survives the merge.
+        slack: requesterProfile.slack ?? claimedProfile?.slack ?? null,
+        slackAutoLinkOptOutAt: requesterProfile.slackAutoLinkOptOutAt ?? claimedProfile?.slackAutoLinkOptOutAt ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(merged);
@@ -735,8 +729,6 @@ export class AccountClaimService {
       reUpdates,
       reBuzz,
       reRoles,
-      reInterest,
-      removedInterest,
       reRsvps,
       removedRsvps,
     });
@@ -757,8 +749,6 @@ interface MergeApplyInput {
   readonly reUpdates: ProjectUpdate[];
   readonly reBuzz: ProjectBuzz[];
   readonly reRoles: HelpWantedRole[];
-  readonly reInterest: HelpWantedInterestExpression[];
-  readonly removedInterest: HelpWantedInterestExpression[];
   readonly reRsvps: EventRsvp[];
   readonly removedRsvps: EventRsvp[];
 }
@@ -787,13 +777,13 @@ export class MergeApply {
     stateApply.upsertSlugHistory(i.slugHistory);
     // Re-pointed records keep their ids, so upserting them replaces the old
     // index entries (index* unindexes the previous version of an id).
-    for (const m of i.reMemberships) stateApply.upsertMembership(m);
+    // Removals first: a dropped record and the re-pointed one share a
+    // (project, person) pair, and the admin index is keyed by that pair.
     for (const m of i.removedMemberships) stateApply.removeMembership(m);
+    for (const m of i.reMemberships) stateApply.upsertMembership(m);
     for (const u of i.reUpdates) stateApply.upsertProjectUpdate(u);
     for (const b of i.reBuzz) stateApply.upsertProjectBuzz(b);
     for (const r of i.reRoles) stateApply.upsertHelpWantedRole(r);
-    for (const e of i.reInterest) stateApply.upsertInterest(e);
-    for (const e of i.removedInterest) stateApply.removeInterest(e);
     for (const r of i.reRsvps) stateApply.upsertEventRsvp(r);
     for (const r of i.removedRsvps) stateApply.removeEventRsvp(r);
   }

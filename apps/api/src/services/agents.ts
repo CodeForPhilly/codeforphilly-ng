@@ -10,6 +10,7 @@
 import { uuidv7 } from 'uuidv7';
 import {
   AGENT_SCOPES,
+  AGENT_SCOPE_REQUIRES,
   AgentGrantSchema,
   PersonSchema,
   agentEvaluatorFor,
@@ -80,8 +81,10 @@ function nowIso(): string {
 }
 
 /**
- * Validate a grant request: known scopes, at least one, `moderation:purge`
- * only with `moderation:read`, `expiresInDays` 1–180 (default 90).
+ * Validate a grant request: known scopes, at least one, each with its
+ * companions (`moderation:purge` with `moderation:read`;
+ * `projects:applications:decide` with `projects:applications:read` and
+ * `slack:link`), `expiresInDays` 1–180 (default 90).
  */
 export function validateGrantInput(input: GrantInput): { label: string; scopes: AgentScope[]; days: number } {
   const fields: Record<string, string> = {};
@@ -91,8 +94,14 @@ export function validateGrantInput(input: GrantInput): { label: string; scopes: 
   const scopes = [...new Set(input.scopes)];
   if (scopes.length === 0) fields['scopes'] = 'at least one scope';
   else if (scopes.some((s) => !known.has(s))) fields['scopes'] = `unknown scope; allowed: ${AGENT_SCOPES.join(', ')}`;
-  else if (scopes.includes('moderation:purge') && !scopes.includes('moderation:read')) {
-    fields['scopes'] = 'moderation:purge requires moderation:read';
+  else {
+    for (const scope of scopes as AgentScope[]) {
+      const missing = (AGENT_SCOPE_REQUIRES[scope] ?? []).filter((s) => !scopes.includes(s));
+      if (missing.length > 0) {
+        fields['scopes'] = `${scope} requires ${(AGENT_SCOPE_REQUIRES[scope] ?? []).join(' and ')}`;
+        break;
+      }
+    }
   }
   const days = input.expiresInDays ?? GRANT_DEFAULT_DAYS;
   if (!Number.isInteger(days) || days < 1 || days > GRANT_MAX_DAYS) fields['expiresInDays'] = `1–${GRANT_MAX_DAYS}`;

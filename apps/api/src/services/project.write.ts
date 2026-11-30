@@ -1,6 +1,6 @@
 /**
  * ProjectService write methods: create, update, soft-delete, restore,
- * change-maintainer + slug-rename machinery.
+ * slug-rename machinery.
  *
  * Each method takes a `tx` (dual-store transaction context) and an actor
  * session. It stages gitsheets writes inside the transaction and returns
@@ -149,7 +149,6 @@ export class ProjectWriteService {
       summary: input.summary ?? null,
       overview: input.overview ?? null,
       stage,
-      maintainerId: session.person!.id,
       createdById: session.person!.id,
       usersUrl: input.usersUrl ?? null,
       developersUrl: input.developersUrl ?? null,
@@ -169,8 +168,11 @@ export class ProjectWriteService {
       id: uuidv7(),
       projectSlug: project.slug,
       personSlug: session.person!.slug,
+      state: 'member',
+      isAdmin: true,
       role: 'Founder',
-      isMaintainer: true,
+      via: 'created',
+      followedAt: now,
       joinedAt: now,
       createdAt: now,
       updatedAt: now,
@@ -210,7 +212,7 @@ export class ProjectWriteService {
     const existing = this.#requireExisting(slug);
     const memberships = this.#membershipsFor(existing.slug);
 
-    requireAuth('maintainer | staff', { session, project: existing, memberships });
+    requireAuth('project-admin | staff', { session, project: existing, memberships });
 
     const staff = isStaff(session);
 
@@ -388,76 +390,6 @@ export class ProjectWriteService {
     return { project: updated, stateApply };
   }
 
-  // ---------------------------------------------------------------------------
-  // change-maintainer
-  // ---------------------------------------------------------------------------
-
-  async changeMaintainer(
-    tx: DualStoreTx,
-    slug: string,
-    newMaintainerSlug: string,
-    session: SessionContext,
-  ): Promise<ProjectWriteResult> {
-    const existing = this.#requireExisting(slug);
-    const memberships = this.#membershipsFor(existing.slug);
-    requireAuth('maintainer | staff', { session, project: existing, memberships });
-
-    const newMaintainerId = this.#state.personIdBySlug.get(newMaintainerSlug);
-    if (!newMaintainerId) {
-      throw new ApiNotFoundError(`Person '${newMaintainerSlug}' not found`);
-    }
-    const newMaintainerPerson = this.#state.people.get(newMaintainerId);
-    if (!newMaintainerPerson) {
-      throw new ApiNotFoundError(`Person '${newMaintainerSlug}' not found`);
-    }
-
-    const newMaintainerMembership = memberships.find((m) => m.personSlug === newMaintainerPerson.slug);
-    if (!newMaintainerMembership) {
-      throw new ConflictError(
-        `${newMaintainerSlug} is not a member of this project`,
-        'not_a_member',
-      );
-    }
-
-    const now = nowIso();
-    const stateApply = new StateApply();
-
-    // Old maintainer keeps membership; flip isMaintainer where appropriate.
-    const oldMaintainerSlug = existing.maintainerId
-      ? this.#state.personSlugById.get(existing.maintainerId)
-      : undefined;
-    const oldMaintainerMembership = memberships.find(
-      (m) => m.personSlug === oldMaintainerSlug && m.isMaintainer,
-    );
-    if (oldMaintainerMembership && oldMaintainerMembership.personSlug !== newMaintainerPerson.slug) {
-      const updatedOld: ProjectMembership = ProjectMembershipSchema.parse({
-        ...oldMaintainerMembership,
-        isMaintainer: false,
-        role: oldMaintainerMembership.role ?? 'Maintainer (former)',
-        updatedAt: now,
-      });
-      await tx.public['project-memberships'].upsert(updatedOld);
-      stateApply.upsertMembership(updatedOld);
-    }
-
-    const updatedNew: ProjectMembership = ProjectMembershipSchema.parse({
-      ...newMaintainerMembership,
-      isMaintainer: true,
-      updatedAt: now,
-    });
-    await tx.public['project-memberships'].upsert(updatedNew);
-    stateApply.upsertMembership(updatedNew);
-
-    const updatedProject: Project = ProjectSchema.parse({
-      ...existing,
-      maintainerId: newMaintainerId,
-      updatedAt: now,
-    });
-    await tx.public.projects.upsert(updatedProject);
-    stateApply.upsertProject(updatedProject);
-
-    return { project: updatedProject, stateApply };
-  }
 
   // ---------------------------------------------------------------------------
   // helpers

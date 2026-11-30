@@ -4,7 +4,7 @@ Foundational tech decisions for the codeforphilly.org rewrite. Everything downst
 
 ## Goal
 
-A 1:1 modernization of [laddr](https://github.com/CodeForPhilly/laddr) as customized for [codeforphilly.org](https://codeforphilly.org). Same product surface, healthier foundation. Extending v1 features with a new **help-wanted roles** capability so project maintainers can advertise concrete asks.
+A 1:1 modernization of [laddr](https://github.com/CodeForPhilly/laddr) as customized for [codeforphilly.org](https://codeforphilly.org). Same product surface, healthier foundation. Extending v1 features with a new **help-wanted roles** capability so project admins can advertise concrete asks that people apply for.
 
 Out of scope for v1: see [deferred.md](deferred.md).
 
@@ -25,7 +25,7 @@ Out of scope for v1: see [deferred.md](deferred.md).
 | File uploads (avatars, buzz images) | **gitsheets attachments** | Binary blobs stored alongside their record via gitsheets' `setAttachment` API; served via streaming `GET /api/attachments/<key>`. |
 | Background jobs | **In-process timers + an in-memory queue** | At single-replica civic scale we don't need Redis/BullMQ for fan-out. Image thumbnailing, scheduled rollups, and async git pushes run in the same process. |
 | Logging | **pino** (Fastify default) | Pretty in dev, JSON in prod. |
-| Email | **Postmark** (transactional) | For notifications like "help wanted interest expressed" and newsletter delivery (when that ships). Server token, not per-user OAuth. Postmark is what the legacy site already sends through, so the `codeforphilly.org` sender domain is already verified there. |
+| Email | **Postmark** (transactional) | For notifications like "new application to your project" and newsletter delivery (when that ships). Server token, not per-user OAuth. Postmark is what the legacy site already sends through, so the `codeforphilly.org` sender domain is already verified there. |
 
 ### What we deliberately *don't* use
 
@@ -181,6 +181,9 @@ Runtime configuration (sealed-secrets in our cluster):
 | `SAML_PRIVATE_KEY` / `SAML_CERTIFICATE` | Slack SAML IdP cert chain — see [api/saml.md](api/saml.md) |
 | `SAML_ENTITY_ID` | Optional. Stable SAML IdP entity ID / assertion `Issuer` (default `https://codeforphilly.org/api/saml/slack/metadata`). Deliberately independent of `CFP_SITE_HOST` so cutover doesn't change the identifier Slack has on file — see [api/saml.md#idp-identity-and-hosts](api/saml.md#idp-identity-and-hosts). |
 | `SLACK_TEAM_HOST` | Slack workspace host (default `codeforphilly.slack.com`). Used by the `/chat` redirect ([api/chat](screens/chat.md)) and the SAML SP entity binding (ACS URL, NameQualifier). Never used for our own IdP entity ID or endpoint URLs. |
+| `SLACK_TEAM_ID` | The Slack workspace id (`T…`) the site serves. A [Slack link](api/slack-link.md) or an agent's on-behalf decision naming another workspace is refused; unset, no link can be made. |
+| `SLACK_BOT_TOKEN` | Optional secret. The site's own read-only Slack token (scopes `users:read`, `users:read.email`), used only for the [automatic Slack link](api/slack-link.md#automatic-link). Unset, the automatic link is off and code links still work. |
+| `SLACK_OPS_BOT_DM_URL` | Optional. A link that opens a direct message with the ops bot; the Account screen's Slack row links the bot's name to it. |
 | `POSTMARK_SERVER_TOKEN` | Optional. When set, mutates the notifier from the no-op `LoggingNotifier` to the live `EmailNotifier` (Postmark transport). |
 | `POSTMARK_MESSAGE_STREAM` | Optional. Postmark message stream for outbound mail (default `outbound`). |
 | `CFP_NOTIFICATION_FROM` | Required when `POSTMARK_SERVER_TOKEN` is set; the `From:` address on outbound mail. |
@@ -218,7 +221,7 @@ Three levels, matching laddr's `Person.AccountLevel`:
 | Level | Who | Can |
 | ------- | ----- | ----- |
 | **Anonymous** | Not signed in | Browse public content; view profiles, projects, updates, buzz |
-| **User** | Signed-in member | Update own profile; post project updates on projects they're a member of; post buzz to any project; create new projects (auto-becomes maintainer) |
+| **User** | Signed-in member | Update own profile; post project updates on projects they're a member of; post buzz to any project; follow and apply to projects; create new projects (becomes the first admin) |
 | **Staff** | Trusted contributor | Edit any project; manage project members; promote help-wanted to highlighted; moderate content |
 | **Administrator** | Org leadership | All Staff powers + manage users + irreversible deletes + impersonate |
 

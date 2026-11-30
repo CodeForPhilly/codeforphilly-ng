@@ -287,6 +287,9 @@ comments. Production pod gets these mounted:
 | `CFP_JWT_SIGNING_KEY` | **Secret** (`codeforphilly-secrets`) | HS256 key (`openssl rand -base64 64`) |
 | `SAML_PRIVATE_KEY` / `SAML_CERTIFICATE` | **Secret** (`codeforphilly-saml`, prod) | Slack IdP key pair, carried over verbatim from laddr's `saml2` secret so Slack keeps trusting the same cert. Mounted via an extra `envFrom` patch in the live cluster repo; marked `optional` so a sandbox without it still boots. |
 | `SLACK_TEAM_HOST` | ConfigMap | Slack workspace host (default `codeforphilly.slack.com`). ACS URL, NameID `NameQualifier`, `/chat` + `/launch` redirect target. Never our own IdP identity. |
+| `SLACK_TEAM_ID` | ConfigMap | The workspace id (`T…`) of the Code for Philly Slack. Required for [Slack account links](../../specs/api/slack-link.md) and agent decisions on an admin's behalf; unset, every link redemption is refused (fails closed). Not a secret. |
+| `SLACK_BOT_TOKEN` | **Secret** (`codeforphilly-secrets`) | Optional. The site's own read-only Slack token (scopes `users:read`, `users:read.email`) for the [automatic Slack link](../../specs/api/slack-link.md#automatic-link). Unset, members link by code only. See [secrets.md](secrets.md#slack_bot_token). |
+| `SLACK_OPS_BOT_DM_URL` | ConfigMap | Optional. A link that opens a DM with the ops bot (e.g. `https://codeforphilly.slack.com/app_redirect?channel=<bot user id>`); the Account screen's Slack row links the bot's name to it. |
 | `GIT_SSH_COMMAND` | ConfigMap | Wires `ssh` to the mounted deploy key |
 | `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` | ConfigMap | Committer identity for API-authored data commits |
 

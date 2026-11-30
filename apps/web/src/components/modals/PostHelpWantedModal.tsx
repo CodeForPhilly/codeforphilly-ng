@@ -14,30 +14,35 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
 import { TagPicker } from '@/components/TagPicker';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, type HelpWantedRoleResponse } from '@/lib/api';
+import { invalidateNeeds } from '@/lib/needs';
 import { useAuth } from '@/hooks/useAuth';
 
 interface PostHelpWantedModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectSlug: string;
+  /** Edit this role instead of posting a new one. */
+  role?: HelpWantedRoleResponse;
 }
 
 export function PostHelpWantedModal({
   open,
   onOpenChange,
   projectSlug,
+  role,
 }: PostHelpWantedModalProps) {
   const queryClient = useQueryClient();
   const { person } = useAuth();
   const isStaff =
     person?.accountLevel === 'staff' || person?.accountLevel === 'administrator';
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [hours, setHours] = useState<string>('');
-  const [tagsTopic, setTagsTopic] = useState<string[]>([]);
-  const [tagsTech, setTagsTech] = useState<string[]>([]);
+  const [title, setTitle] = useState(role?.title ?? '');
+  const [description, setDescription] = useState(role?.description ?? '');
+  const [hours, setHours] = useState<string>(role?.commitmentHoursPerWeek != null ? String(role.commitmentHoursPerWeek) : '');
+  const [detailsUrl, setDetailsUrl] = useState(role?.detailsUrl ?? '');
+  const [tagsTopic, setTagsTopic] = useState<string[]>(role?.tags.topic.map((t) => t.slug) ?? []);
+  const [tagsTech, setTagsTech] = useState<string[]>(role?.tags.tech.map((t) => t.slug) ?? []);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -45,6 +50,7 @@ export function PostHelpWantedModal({
     setTitle('');
     setDescription('');
     setHours('');
+    setDetailsUrl('');
     setTagsTopic([]);
     setTagsTech([]);
     setFieldErrors({});
@@ -55,18 +61,18 @@ export function PostHelpWantedModal({
     setSubmitting(true);
     setFieldErrors({});
     try {
-      await api.projects.postHelpWanted(projectSlug, {
+      const input = {
         title: title.trim(),
         description,
         commitmentHoursPerWeek: hours ? Number.parseInt(hours, 10) : null,
+        detailsUrl: detailsUrl.trim() === '' ? null : detailsUrl.trim(),
         tags: { topic: tagsTopic, tech: tagsTech },
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['project-help-wanted', projectSlug],
-      });
-      await queryClient.invalidateQueries({ queryKey: ['help-wanted-index'] });
-      toast.success('Help-wanted role posted');
-      reset();
+      };
+      if (role) await api.helpWantedRole.update(projectSlug, role.id, input);
+      else await api.projects.postHelpWanted(projectSlug, input);
+      await invalidateNeeds(queryClient, projectSlug);
+      toast.success(role ? 'Need updated' : 'Help-wanted role posted');
+      if (!role) reset();
       onOpenChange(false);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -81,11 +87,11 @@ export function PostHelpWantedModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !role) reset(); onOpenChange(o); }}>
       <DialogContent className="max-w-3xl">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Post Help-Wanted Role</DialogTitle>
+            <DialogTitle>{role ? 'Edit need' : 'Post Help-Wanted Role'}</DialogTitle>
             <DialogDescription>
               Describe a concrete, time-boxed way someone can contribute.
             </DialogDescription>
@@ -132,6 +138,22 @@ export function PostHelpWantedModal({
                 className="w-40"
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hw-details">Details link</Label>
+              <Input
+                id="hw-details"
+                type="url"
+                value={detailsUrl}
+                onChange={(e) => setDetailsUrl(e.target.value)}
+                placeholder="https://github.com/… (an issue list, a doc)"
+                pattern="https://.*"
+                aria-invalid={fieldErrors['detailsUrl'] ? 'true' : 'false'}
+                aria-describedby="hw-details-help"
+              />
+              <p id="hw-details-help" className={fieldErrors['detailsUrl'] ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+                {fieldErrors['detailsUrl'] ?? 'Optional. An https link the card shows as "Details".'}
+              </p>
+            </div>
             <TagPicker
               namespace="topic"
               label="Topic tags"
@@ -152,7 +174,7 @@ export function PostHelpWantedModal({
               Cancel
             </Button>
             <Button type="submit" disabled={!title.trim() || !description.trim() || submitting}>
-              {submitting ? 'Posting…' : 'Post role'}
+              {submitting ? 'Saving…' : role ? 'Save' : 'Post role'}
             </Button>
           </DialogFooter>
         </form>

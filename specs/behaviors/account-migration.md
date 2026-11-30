@@ -218,7 +218,7 @@ If a user signs in fresh via GitHub (no auto-link), then later
 realizes they had a legacy account, the merge direction is
 **legacy-survives, fresh-folds-in**:
 
-- All records authored by the fresh Person (updates, buzz, help-wanted, memberships) are re-pointed to the legacy Person's `id`
+- All records authored by the fresh Person (updates, buzz, help-wanted, memberships in every state) are re-pointed to the legacy Person's `id`. Where both hold a membership on the same project, the one further along (member over applicant over follower; admin over not) is kept and the other deleted
 - The fresh Person is deleted (hard-delete; its `id` is gone)
 - The legacy Person gains the GitHub identity link
 - Anyone whose URL referenced the fresh Person's slug gets a 90-day `slug-history` redirect

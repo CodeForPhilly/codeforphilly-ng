@@ -18,7 +18,9 @@
     "script:cutover-mailout": "tsx scripts/cutover-mailout.ts",
     "script:prune-spam": "tsx scripts/prune-spam.ts",
     "check:sheet-configs": "tsx scripts/check-sheet-configs.ts",
-    "script:migrate-slug-references": "tsx scripts/migrations/202610150400-slug-references.ts"
+    "script:migrate-slug-references": "tsx scripts/migrations/202610150400-slug-references.ts",
+    "script:migrate-project-admins": "tsx scripts/migrations/202611290000-project-admins.ts",
+    "script:migrate-help-wanted-fills": "tsx scripts/migrations/202611290100-help-wanted-fills.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1048.0",

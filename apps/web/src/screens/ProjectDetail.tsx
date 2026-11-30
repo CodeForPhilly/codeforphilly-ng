@@ -29,10 +29,11 @@ import { PostUpdateModal } from '@/components/modals/PostUpdateModal';
 import { PostHelpWantedModal } from '@/components/modals/PostHelpWantedModal';
 import { AddMemberModal } from '@/components/modals/AddMemberModal';
 import { ManageMembersModal } from '@/components/modals/ManageMembersModal';
-import { ExpressInterestModal } from '@/components/modals/ExpressInterestModal';
-import { FillRoleModal } from '@/components/modals/FillRoleModal';
+import { HelpWantedCard } from '@/components/HelpWantedCard';
+import { JoinBlock } from '@/components/project/JoinBlock';
+import { ApplyDialog } from '@/components/project/ApplyDialog';
 import { useAuth } from '@/hooks/useAuth';
-import { api, ApiError, type HelpWantedRoleResponse } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatRelativeTime, formatAbsoluteDate } from '@/lib/time';
 
 /**
@@ -57,11 +58,6 @@ interface ProjectDetailProps {
   anchor?: 'update' | 'buzz';
 }
 
-function commitmentLabel(hours: number | null): string {
-  if (hours === null) return 'Flexible commitment';
-  return `~${hours} hrs/week`;
-}
-
 function isGithubUrl(url: string): boolean {
   try {
     const u = new URL(url);
@@ -83,12 +79,13 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
   const [helpWantedModalOpen, setHelpWantedModalOpen] = useState(false);
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [manageMembersOpen, setManageMembersOpen] = useState(false);
-  const [interestRole, setInterestRole] = useState<HelpWantedRoleResponse | null>(null);
-  const [fillRole, setFillRole] = useState<HelpWantedRoleResponse | null>(null);
   const [stageInfoOpen, setStageInfoOpen] = useState(false);
   const [memberBusy, setMemberBusy] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // The apply form, and the need it opens with (from a need card's Apply).
+  const [apply, setApply] = useState<{ open: boolean; roleId: string | null; key: number }>({ open: false, roleId: null, key: 0 });
+  const openApply = (roleId: string | null = null) => setApply((a) => ({ open: true, roleId, key: a.key + 1 }));
 
   // Allow ?openModal=help-wanted (from /help-wanted "Post a role" picker).
   // Use the state-sync pattern so we don't trigger a cascading re-render.
@@ -160,18 +157,6 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
   const helpWantedRoles = helpWantedQ.data?.data ?? [];
   const perms = project.permissions;
 
-  // #113 — Join / Leave the project. The endpoints exist; the UI was missing.
-  // The project response carries no per-viewer membership flag, so membership is
-  // derived from the members list + the signed-in user.
-  const myMembership = person
-    ? project.memberships.find((m) => m.person.slug === person.slug)
-    : undefined;
-  const isMember = myMembership !== undefined;
-  const maintainerCount = project.memberships.filter((m) => m.isMaintainer).length;
-  // A sole maintainer must transfer the role before leaving (project-detail.md authz).
-  const isSoleMaintainer = (myMembership?.isMaintainer ?? false) && maintainerCount === 1;
-  const canJoin = isSignedIn && !isMember;
-  const canLeave = isMember && !isSoleMaintainer;
   // Only staff can see a soft-deleted project at all (non-staff get 404), so a
   // non-null deletedAt here means the viewer is staff; gate anyway for clarity.
   const isStaff = person?.accountLevel === 'staff' || person?.accountLevel === 'administrator';
@@ -237,6 +222,13 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
             {perms.canEdit && (
               <Button asChild variant="outline">
                 <Link to={`/projects/${slug}/edit`}>Edit Project</Link>
+              </Button>
+            )}
+            {perms.canReviewApplications && (
+              <Button asChild variant="outline">
+                <Link to={`/projects/${slug}/applications`}>
+                  Applications{project.counts.openApplications ? ` (${project.counts.openApplications})` : ''}
+                </Link>
               </Button>
             )}
             {(perms.canManageMembers ||
@@ -324,71 +316,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
               ) : (
                 <div className="space-y-3">
                   {helpWantedRoles.map((role) => (
-                    <article key={role.id} className="rounded-lg border border-border bg-card p-4">
-                      <h3 className="font-semibold mb-2">{role.title}</h3>
-                      <div className="line-clamp-4 mb-3 text-sm">
-                        <MarkdownView html={role.descriptionHtml} />
-                      </div>
-                      <div className="flex flex-wrap gap-2 mb-3">
-                        <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs">
-                          {commitmentLabel(role.commitmentHoursPerWeek)}
-                        </span>
-                        {role.tags.tech.map((t) => <TagChip key={`tech.${t.slug}`} tag={t} />)}
-                        {role.tags.topic.map((t) => <TagChip key={`topic.${t.slug}`} tag={t} />)}
-                      </div>
-                      <div className="flex items-center justify-end gap-2">
-                        {/* One row per open role, so these names repeat
-                            verbatim unless they carry the role title. */}
-                        {role.permissions.canFill && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Mark filled: ${role.title}`}
-                            onClick={() => setFillRole(role)}
-                          >
-                            Mark filled
-                          </Button>
-                        )}
-                        {role.permissions.canClose && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label={`Close ${role.title}`}
-                            onClick={() => {
-                              if (!window.confirm(`Close "${role.title}" without filling?`)) return;
-                              api.helpWantedRole
-                                .close(slug, role.id)
-                                .then(() => helpWantedQ.refetch())
-                                .catch(() => undefined);
-                            }}
-                          >
-                            Close
-                          </Button>
-                        )}
-                        {isSignedIn ? (
-                          role.permissions.alreadyExpressedInterest ? (
-                            <Button size="sm" variant="outline" disabled>
-                              Interest Sent ✓
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              disabled={!role.permissions.canExpressInterest}
-                              onClick={() => setInterestRole(role)}
-                            >
-                              Express Interest
-                            </Button>
-                          )
-                        ) : (
-                          <Link
-                            to={`/login?return=${encodeURIComponent(`/projects/${slug}`)}`}
-                            className="text-sm text-primary hover:underline"
-                          >
-                            Sign in to express interest
-                          </Link>
-                        )}
-                      </div>
-                    </article>
+                    <HelpWantedCard key={role.id} role={role} showProjectLink={false} onApply={(r) => openApply(r.id)} />
                   ))}
                 </div>
               )}
@@ -426,40 +354,7 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
 
         {/* Sidebar */}
         <aside className="space-y-6">
-          {/* Membership — #113 Join / Leave */}
-          {(canJoin || isMember) && (
-            <section className="space-y-2">
-              {canJoin && (
-                <Button
-                  className="w-full"
-                  disabled={memberBusy}
-                  onClick={() => void runMembership(() => api.projects.join(slug))}
-                >
-                  {memberBusy ? 'Joining…' : 'Join Project'}
-                </Button>
-              )}
-              {canLeave && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  disabled={memberBusy}
-                  onClick={() => void runMembership(() => api.projects.leave(slug))}
-                >
-                  {memberBusy ? 'Leaving…' : 'Leave project'}
-                </Button>
-              )}
-              {isMember && isSoleMaintainer && (
-                <p className="text-xs text-muted-foreground">
-                  You're the sole maintainer. Transfer the maintainer role before you can leave.
-                </p>
-              )}
-              {memberError && (
-                <p className="text-sm text-destructive" role="alert">
-                  {memberError}
-                </p>
-              )}
-            </section>
-          )}
+          <JoinBlock project={project} signedIn={isSignedIn} onChanged={() => projectQ.refetch()} onApply={() => openApply()} />
 
           {/* Project info */}
           <section>
@@ -516,9 +411,9 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
                   <PersonAvatar
                     key={m.id}
                     person={m.person}
-                    size={m.isMaintainer ? 56 : 40}
-                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isMaintainer ? ' · Maintainer' : ''}`}
-                    className={m.isMaintainer ? 'ring-2 ring-primary' : ''}
+                    size={m.isAdmin ? 64 : 48}
+                    title={`${m.person.fullName}${m.role ? ` · ${m.role}` : ''}${m.isAdmin ? ' · Admin' : ''}${m.person.deactivated ? ' · Deactivated' : ''}`}
+                    className={m.isAdmin ? 'ring-2 ring-primary' : ''}
                   />
                 ))}
               </div>
@@ -677,30 +572,19 @@ export function ProjectDetail({ anchor }: ProjectDetailProps = {}) {
         onOpenChange={setAddMemberOpen}
         projectSlug={slug}
       />
+      <ApplyDialog
+        key={apply.key}
+        project={project}
+        open={apply.open}
+        onOpenChange={(open) => setApply((a) => ({ ...a, open }))}
+        preselectedRoleId={apply.roleId}
+        onApplied={() => projectQ.refetch()}
+      />
       <ManageMembersModal
         open={manageMembersOpen}
         onOpenChange={setManageMembersOpen}
         project={project}
       />
-      {interestRole && (
-        <ExpressInterestModal
-          open={!!interestRole}
-          onOpenChange={(o) => !o && setInterestRole(null)}
-          projectSlug={slug}
-          roleId={interestRole.id}
-          roleTitle={interestRole.title}
-        />
-      )}
-      {fillRole && (
-        <FillRoleModal
-          open={!!fillRole}
-          onOpenChange={(o) => !o && setFillRole(null)}
-          projectSlug={slug}
-          roleId={fillRole.id}
-          roleTitle={fillRole.title}
-        />
-      )}
-
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogHeader>

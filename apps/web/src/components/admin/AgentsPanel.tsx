@@ -216,6 +216,9 @@ const SCOPE_LABEL: Record<AgentScope, string> = {
   'moderation:read': 'read roster',
   'moderation:vote': 'staged votes',
   'moderation:purge': 'purge',
+  'slack:link': 'link members’ Slack accounts',
+  'projects:applications:read': 'read application events',
+  'projects:applications:decide': 'record an admin’s accept or close',
 };
 
 /** Mint form + the purge second confirm + the token-once dialog. */
@@ -236,6 +239,9 @@ function MintGrantDialog({
     'moderation:read': true,
     'moderation:vote': true,
     'moderation:purge': false,
+    'slack:link': false,
+    'projects:applications:read': false,
+    'projects:applications:decide': false,
   });
   const [confirmPurge, setConfirmPurge] = useState(false);
   const mint = useMutation({
@@ -301,6 +307,12 @@ function MintGrantDialog({
                 {scopes['moderation:purge'] && !scopes['moderation:read'] && (
                   <p className="text-xs text-destructive">The purge scope needs moderation:read too.</p>
                 )}
+                {scopes['projects:applications:decide'] &&
+                  !(scopes['projects:applications:read'] && scopes['slack:link']) && (
+                    <p className="text-xs text-destructive">
+                      The decide scope needs projects:applications:read and slack:link too.
+                    </p>
+                  )}
               </fieldset>
               <div className="space-y-1">
                 <Label htmlFor="grant-days">Expires in (days, 1–180)</Label>

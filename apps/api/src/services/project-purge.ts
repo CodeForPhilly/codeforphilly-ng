@@ -1,6 +1,6 @@
 /**
  * The projects a person purge takes with it — specs/behaviors/person-lifecycle.md
- * → Purge: projects the person created (`createdById`, or `maintainerId` when
+ * → Purge: projects the person created (`createdById`, or being one of its admins when
  * a project has no `createdById`) that nobody else touched, deleted with
  * everything that hangs off them.
  */
@@ -24,18 +24,27 @@ function batchOf(people: readonly Person[]): Batch {
   return { ids: new Set(people.map((p) => p.id)), slugs: new Set(people.map((p) => p.slug)) };
 }
 
-/** Whether someone in the batch created `project` — the field, else the maintainer for older records. */
-function createdBy(project: Project, batch: Batch): boolean {
-  const creator = project.createdById ?? project.maintainerId;
-  return !!creator && batch.ids.has(creator);
+/**
+ * Whether someone in the batch created `project`: the field, else (for laddr
+ * imports and older records) someone in the batch is one of its admins.
+ */
+function createdBy(state: InMemoryState, project: Project, batch: Batch): boolean {
+  if (project.createdById) return batch.ids.has(project.createdById);
+  for (const slug of state.adminsByProject.get(project.slug) ?? []) {
+    if (batch.slugs.has(slug)) return true;
+  }
+  return false;
 }
 
 /** Whether anyone outside the batch has a record on `project`. */
 function touchedByOthers(state: InMemoryState, project: Project, batch: Batch): boolean {
   const outsiderSlug = (slug: string | undefined) => !slug || !batch.slugs.has(slug);
   const outsiderId = (id: string | null | undefined) => !id || !batch.ids.has(id);
+  // Only members touch a project: other people's follows and applications
+  // are one-click acts and never shield it (person-lifecycle.md → Purge).
   for (const id of idsIn(state.membershipsByProject, project.slug)) {
-    if (outsiderSlug(state.projectMemberships.get(id)?.personSlug)) return true;
+    const m = state.projectMemberships.get(id);
+    if (m && m.state === 'member' && outsiderSlug(m.personSlug)) return true;
   }
   for (const id of idsIn(state.updatesByProject, project.slug)) {
     if (outsiderId(state.projectUpdates.get(id)?.authorId)) return true;
@@ -45,9 +54,6 @@ function touchedByOthers(state: InMemoryState, project: Project, batch: Batch): 
   }
   for (const roleId of idsIn(state.helpWantedByProject, project.slug)) {
     if (outsiderId(state.helpWantedRoles.get(roleId)?.postedById)) return true;
-    for (const id of idsIn(state.interestByRole, roleId)) {
-      if (outsiderSlug(state.helpWantedInterest.get(id)?.personSlug)) return true;
-    }
   }
   for (const rsvp of state.eventRsvps.values()) {
     if (rsvp.projectId === project.id && outsiderSlug(rsvp.personSlug)) return true;
@@ -55,10 +61,10 @@ function touchedByOthers(state: InMemoryState, project: Project, batch: Batch): 
   return false;
 }
 
-/** Projects someone in `people` created (the field, else the maintainer for older records). */
+/** Projects someone in `people` created (the field, else an admin for older records). */
 export function projectsCreatedBy(state: InMemoryState, people: readonly Person[]): Project[] {
   const batch = batchOf(people);
-  return [...state.projects.values()].filter((p) => createdBy(p, batch));
+  return [...state.projects.values()].filter((p) => createdBy(state, p, batch));
 }
 
 /** Whether anyone outside `people` has a record on `project`. */
@@ -70,7 +76,7 @@ export function isTouchedByOthers(state: InMemoryState, project: Project, people
 export function purgeableProjects(state: InMemoryState, people: readonly Person[]): Project[] {
   const batch = batchOf(people);
   return [...state.projects.values()]
-    .filter((p) => createdBy(p, batch) && !touchedByOthers(state, p, batch))
+    .filter((p) => createdBy(state, p, batch) && !touchedByOthers(state, p, batch))
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
@@ -105,10 +111,6 @@ export async function purgeProject(
     if (b) await once(b.id, async () => { await tx.public['project-buzz'].delete(b); stateApply.removeProjectBuzz(b); });
   }
   for (const roleId of idsIn(state.helpWantedByProject, project.slug)) {
-    for (const id of idsIn(state.interestByRole, roleId)) {
-      const e = state.helpWantedInterest.get(id);
-      if (e) await once(e.id, async () => { await tx.public['help-wanted-interest'].delete(e); stateApply.removeInterest(e); });
-    }
     await deleteTagAssignments(tx, state, stateApply, roleId, once);
     const r = state.helpWantedRoles.get(roleId);
     if (r) await once(r.id, async () => { await tx.public['help-wanted-roles'].delete(r); stateApply.removeHelpWantedRole(r); });

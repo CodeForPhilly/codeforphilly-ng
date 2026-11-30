@@ -68,18 +68,33 @@ export class ForbiddenError extends Error {
 
 /** Thrown when a resource is not found (404). */
 export class ApiNotFoundError extends Error {
-  constructor(message = 'Not found') {
+  readonly code: string;
+  constructor(message = 'Not found', code = 'not_found') {
     super(message);
     this.name = 'ApiNotFoundError';
+    this.code = code;
   }
 }
 
 /** Thrown on unique-constraint / slug conflicts (409). */
 export class ConflictError extends Error {
   readonly code: string;
-  constructor(message: string, code = 'conflict') {
+  /** `error.details`, when a spec names extra facts (e.g. `reapplyAfter`). */
+  readonly details?: Record<string, unknown>;
+  constructor(message: string, code = 'conflict', details?: Record<string, unknown>) {
     super(message);
     this.name = 'ConflictError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+/** Thrown by a retired endpoint during its one-release grace period (410). */
+export class GoneError extends Error {
+  readonly code: string;
+  constructor(message: string, code = 'gone') {
+    super(message);
+    this.name = 'GoneError';
     this.code = code;
   }
 }
@@ -131,12 +146,17 @@ export function mapError(
   }
 
   if (err instanceof ApiNotFoundError) {
-    void reply.code(404).send(errorResponse('not_found', err.message, traceId));
+    void reply.code(404).send(errorResponse(err.code, err.message, traceId));
     return;
   }
 
   if (err instanceof ConflictError) {
-    void reply.code(409).send(errorResponse(err.code, err.message, traceId));
+    void reply.code(409).send(errorResponse(err.code, err.message, traceId, undefined, err.details));
+    return;
+  }
+
+  if (err instanceof GoneError) {
+    void reply.code(410).send(errorResponse(err.code, err.message, traceId));
     return;
   }
 

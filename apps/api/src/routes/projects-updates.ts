@@ -173,6 +173,16 @@ export async function projectUpdateRoutes(fastify: FastifyInstance): Promise<voi
       async (tx) => fastify.services.projectUpdatesWrite.create(tx, slug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    // Followers hear about it (project-membership.md → Notifications); fire-and-forget.
+    const update = result.value.update;
+    void fastify.followerMailer
+      .notify(update.projectSlug, update.authorId ?? null, {
+        kind: 'update',
+        number: update.number,
+        body: update.body,
+        authorName: request.session.person?.fullName ?? 'A project member',
+      })
+      .catch((err: unknown) => fastify.log.error({ err }, 'follower email for update failed'));
     reply.code(201);
     const caller = getCallerSession(request);
     const fetched = fastify.services.projectUpdates.getForProject(

@@ -10,7 +10,7 @@ The two stores are siblings, not nested. Most mutations touch only one side; the
 
 ## Applies To
 
-- Public records in [data-model.md](../data-model.md) — Person (public fields), Project, ProjectMembership, ProjectUpdate, ProjectBuzz, Tag, TagAssignment, HelpWantedRole, HelpWantedInterestExpression, Revocation, SlugHistory
+- Public records in [data-model.md](../data-model.md) — Person (public fields), Project, ProjectMembership, ProjectUpdate, ProjectBuzz, Tag, TagAssignment, HelpWantedRole, Revocation, SlugHistory
 - [architecture.md](../architecture.md) — process model, deploy, dev experience
 - [behaviors/private-storage.md](private-storage.md) — the private sibling
 - [behaviors/legacy-id-mapping.md](legacy-id-mapping.md) — `legacyId` lookups happen against the in-memory state
@@ -112,7 +112,6 @@ Each entity lives in one sheet. The path template determines how records are sto
 | ProjectBuzz | `project-buzz` | `project-buzz/${projectSlug}/${slug}.toml` |
 | BlogPost | `blog-posts` | `blog-posts/${slug}.md` (markdown format, body in `body`) |
 | HelpWantedRole | `help-wanted-roles` | `help-wanted-roles/${projectSlug}/${id}.toml` |
-| HelpWantedInterestExpression | `help-wanted-interest` | `help-wanted-interest/${roleId}/${personSlug}.toml` |
 | Event | `events` | `events/${year}/${slug}.md` — markdown body `description`; `year` rendered from `startsAt` |
 | EventRsvp | `event-rsvps` | `event-rsvps/${year}/${eventSlug}/${personSlug}.toml` |
 | EventSeries | `event-series` | `event-series/${slug}.md` — markdown body `description` |
@@ -271,7 +270,7 @@ Rules:
 - The **author and committer identity is pseudonymous** in the public repo: `<Person.fullName> <<slug>@users.noreply.codeforphilly.org>`. **Real email addresses are never written as commit authors** — git stores author identity forever and the data repo is public. The pseudonymous form keeps `git log --author=<slug>` and `git blame` working naturally for audit purposes without leaking PII.
   - For anonymous requests, author is `Anonymous <anon@users.noreply.codeforphilly.org>`.
   - For system/automated commits (migration import, reconciliation), author is `Code for Philly API <api@users.noreply.codeforphilly.org>`.
-  - For requests made with an [agent grant](authorization.md#agent-grants), author is the agent account's pseudonymous identity like any person's, and the commit adds two trailers: `Actor-Kind: agent` and `Grant-Id: <grant id>` (never the token). `git log --grep='^Actor-Kind: agent$'` lists everything agents did. An agent purge also carries `Purge-Id: <spam-purges id>` and one `Evidence: <data-repo path>[#<field>]` per cited record, with the agent's reason as the body ([api/moderation.md → Agent purges](../api/moderation.md#agent-purges)); the reason may not contain a URL, so the spam link is never republished in a commit message.
+  - For requests made with an [agent grant](authorization.md#agent-grants), author is the agent account's pseudonymous identity like any person's, and the commit adds two trailers: `Actor-Kind: agent` and `Grant-Id: <grant id>` (never the token). `git log --grep='^Actor-Kind: agent$'` lists everything agents did. A decision an agent records for a project admin adds `On-Behalf-Of: <admin slug>` ([authorization.md → On behalf of a project admin](authorization.md#on-behalf-of-a-project-admin)). An agent purge also carries `Purge-Id: <spam-purges id>` and one `Evidence: <data-repo path>[#<field>]` per cited record, with the agent's reason as the body ([api/moderation.md → Agent purges](../api/moderation.md#agent-purges)); the reason may not contain a URL, so the spam link is never republished in a commit message.
 - **`User-Ip` and `User-Agent` trailers are NOT included.** The public commit history is forever-public; client IPs and user agents are PII that doesn't belong there. If a security incident needs request forensics, that's what the optional access-log sidecar (private store) is for — not the public git log.
 - The **trailers** follow git's standard trailer format (parseable by `git interpret-trailers --parse`). Key convention is HTTP-header style: first letter capitalized, multi-word keys hyphenated, rest lowercase. Examples: `Subject-Type`, `Response-Code`. Single-word keys: `Action`, `Reason`, `Host`.
 - `Action` is namespaced with a dot (`project.soft-delete`, `tag.merge`, `account-level.change`) so trailer filters like `git log --grep='^Action: project\.'` work cleanly.

@@ -191,6 +191,24 @@ for local dev but means real users get no outbound mail in production.
   merge → `kubectl rollout restart` → delete the old token in Postmark.
 - **Cadence:** every 12 months, plus immediately on suspected leak.
 
+### `SLACK_BOT_TOKEN`
+
+The site's own read-only Slack bot token (`xoxb-…`), used only for the
+[automatic Slack link](../../specs/api/slack-link.md#automatic-link): it
+calls `users.lookupByEmail` for one member at a time. Optional: unset, the
+automatic link is off and members link by code. Needs `SLACK_TEAM_ID` too.
+
+- **Generate:** a Slack app in the Code for Philly workspace, owned by the
+  site (not the ops bot's app), with bot scopes **`users:read`** and
+  **`users:read.email`** and nothing else; a workspace admin installs it and
+  copies the Bot User OAuth Token.
+- **Rotation impact:** none; the next lookup uses the new token. While it is
+  missing or invalid, lookups fail closed (no links made, decisions on stale
+  automatic links refused).
+- **Rotation procedure:** reinstall or regenerate in the app's OAuth page →
+  `--merge-into` → merge → `kubectl rollout restart`.
+- **Cadence:** on suspected leak, or when an admin who installed it leaves.
+
 ### Data-repo deploy key
 
 SSH ed25519 private key with **write** access to the `codeforphilly-data`

@@ -85,13 +85,13 @@ Per-endpoint auth requirements appear in each endpoint table. The vocabulary:
 | -------- | --------- |
 | `public` | No authentication required. |
 | `user` | Any signed-in person. |
-| `member` | Signed-in person who has a `ProjectMembership` record for the project. |
-| `maintainer` | Signed-in person who is the project's `maintainerId` (or who has `isMaintainer = true` in their `ProjectMembership` record). |
+| `member` | Signed-in person whose `ProjectMembership` record for the project has `state = member`. |
+| `project-admin` | Signed-in person with a `member` record on the project that has `isAdmin = true`. |
 | `staff` | `accountLevel` ∈ `{staff, administrator}`. |
 | `administrator` | `accountLevel = administrator`. |
 | `self` | The acting person matches the resource's owner (e.g., editing your own profile). |
 
-When multiple are listed (`maintainer | staff`), any one suffices. Cross-cutting rules in [behaviors/authorization.md](../behaviors/authorization.md).
+When multiple are listed (`project-admin | staff`), any one suffices. Cross-cutting rules in [behaviors/authorization.md](../behaviors/authorization.md).
 
 ## Pagination
 
@@ -165,7 +165,7 @@ Only `/api/**` requests are counted. The SPA shell, its assets, and image thumbn
 - Unauthenticated reads: 300 requests / minute / IP
 - Authenticated reads: 300 requests / minute / account
 - Writes: 30 requests / minute / account (30 / minute / IP when anonymous)
-- Credential endpoints: 20 requests / minute / IP. These are the routes that accept or mint a credential: `POST /api/auth/login`, `/api/auth/github/start` and `/callback`, `/api/auth/link-github`, `/api/auth/password-reset/*`, and `POST /api/account-claim/by-password`. Session reads such as `GET /api/auth/me` (called on every page load) and `/api/auth/refresh` are ordinary reads.
+- Credential endpoints: 20 requests / minute / IP. These are the routes that accept or mint a credential: `POST /api/auth/login`, `/api/auth/github/start` and `/callback`, `/api/auth/link-github`, `/api/auth/password-reset/*`, `POST /api/account-claim/by-password`, and the Slack linking pair `POST /api/account/slack-link/code` and `POST /api/agent/slack-links` ([slack-link.md](slack-link.md)). Session reads such as `GET /api/auth/me` (called on every page load) and `/api/auth/refresh` are ordinary reads.
 
 Per-IP caps assume the gateway delivers the real client address in the first `X-Forwarded-For` hop (the NodeBalancer speaks PROXY protocol to Envoy — cfp-live-cluster #203).
 

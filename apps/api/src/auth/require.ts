@@ -6,13 +6,13 @@
  * boundary for defense-in-depth: routes call requireAuth(request, markers)
  * first; services then call requireAuthMarker(session, marker, ctx) again
  * with full entity context (project, owned-resource, self) to decide
- * `self`, `member`, `maintainer`, `poster`/`author` cases.
+ * `self`, `member`, `project-admin`, `poster`/`author` cases.
  */
 import { AGENT_SCOPES, type Project, type ProjectMembership } from '@cfp/shared/schemas';
 import { ForbiddenError, UnauthenticatedError } from '../lib/errors.js';
 import type { SessionContext } from './middleware.js';
 
-/** A marker expression: `user`, `maintainer | staff`, `self | staff`, etc. */
+/** A marker expression: `user`, `project-admin | staff`, `self | staff`, etc. */
 export type MarkerExpression = string;
 
 export interface AuthContext {
@@ -21,7 +21,7 @@ export interface AuthContext {
   /** When `self` is in the expression — the resource owner's personId or slug. */
   readonly selfId?: string;
   readonly selfSlug?: string;
-  /** When `maintainer` / `member` are in the expression — the project + its memberships. */
+  /** When `project-admin` / `member` are in the expression — the project + its memberships. */
   readonly project?: Project;
   readonly memberships?: readonly ProjectMembership[];
   /** When `poster`/`author` is in the expression — the resource owner's personId. */
@@ -47,18 +47,23 @@ function isSelf(session: SessionContext, ctx: AuthContext): boolean {
   return false;
 }
 
-function isMaintainer(session: SessionContext, ctx: AuthContext): boolean {
+/** `project-admin`: a `member` record on the project with `isAdmin`. */
+function isProjectAdmin(session: SessionContext, ctx: AuthContext): boolean {
   if (!session.person || !ctx.project) return false;
-  if (ctx.project.maintainerId === session.person.id) return true;
   return (ctx.memberships ?? []).some(
-    (m) => m.personSlug === session.person!.slug && m.isMaintainer,
+    (m) =>
+      m.personSlug === session.person!.slug &&
+      m.projectSlug === ctx.project!.slug &&
+      m.state === 'member' &&
+      m.isAdmin,
   );
 }
 
+/** `member`: a record on the project in state `member` (not a follower or applicant). */
 function isMember(session: SessionContext, ctx: AuthContext): boolean {
   if (!session.person || !ctx.project) return false;
   return (ctx.memberships ?? []).some(
-    (m) => m.personSlug === session.person!.slug && m.projectSlug === ctx.project!.slug,
+    (m) => m.personSlug === session.person!.slug && m.projectSlug === ctx.project!.slug && m.state === 'member',
   );
 }
 
@@ -74,7 +79,7 @@ const MARKER_TOKENS = new Set([
   'staff',
   'administrator',
   'member',
-  'maintainer',
+  'project-admin',
   'poster',
   'author',
 ]);
@@ -88,7 +93,7 @@ function isAgentMarker(token: string): boolean {
 }
 
 /**
- * Check a marker expression like `maintainer | staff` against the session.
+ * Check a marker expression like `project-admin | staff` against the session.
  *
  * Throws `UnauthenticatedError` if any non-`public` marker is required and the
  * caller is anonymous; throws `ForbiddenError` if the caller is authenticated
@@ -134,7 +139,7 @@ export function requireAuth(expression: MarkerExpression, ctx: AuthContext): Ses
     if (token === 'staff' && isStaff(session)) return session;
     if (token === 'administrator' && isAdministrator(session)) return session;
     if (token === 'self' && isSelf(session, ctx)) return session;
-    if (token === 'maintainer' && isMaintainer(session, ctx)) return session;
+    if (token === 'project-admin' && isProjectAdmin(session, ctx)) return session;
     if (token === 'member' && isMember(session, ctx)) return session;
     if ((token === 'poster' || token === 'author') && isOwner(session, ctx)) return session;
   }

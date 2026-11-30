@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errors as JoseErrors } from 'jose';
 import { ok } from '../lib/response.js';
+import { slackStatus } from '../services/slack-link.js';
 import { UnauthenticatedError, ConflictError, ApiNotFoundError } from '../lib/errors.js';
 import { REFRESH_TTL_SECONDS, verifyRefresh, issueSession } from '../auth/jwt.js';
 import {
@@ -31,7 +32,7 @@ import {
   verifyLegacyPassword,
 } from '../auth/legacy-password.js';
 import type { SessionMeta } from '../auth/session-metadata.js';
-import type { LegacyPasswordCredential, PasswordToken } from '@cfp/shared/schemas';
+import type { LegacyPasswordCredential, PasswordToken, Person } from '@cfp/shared/schemas';
 import {
   generateCsrfState,
   generatePkceVerifier,
@@ -98,6 +99,19 @@ async function persistSessionMetadata(
     expiresAt: new Date(now + REFRESH_TTL_SECONDS * 1000).toISOString(),
   };
   await fastify.sessionMetadata.add(meta, fastify.store.private);
+}
+
+/**
+ * `me.slack`: may first try the automatic Slack link, waiting at most
+ * ME_WAIT_MS; a Slack failure never fails `/me` (slack-link.md → When it runs).
+ */
+async function selfSlackStatus(fastify: FastifyInstance, person: Person) {
+  try {
+    await fastify.services.slackAutoLink.refreshForSelf(person);
+  } catch {
+    // never fails /me
+  }
+  return slackStatus(await fastify.store.private.getProfile(person.id));
 }
 
 export async function authRoutes(fastify: FastifyInstance): Promise<void> {
@@ -300,6 +314,9 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
         // Undefined when the session predates the loginMethod claim or when
         // anonymous. Returned as null for the SPA to treat uniformly.
         lastLoginMethod: session.loginMethod ?? null,
+        // Whether the person has a verified Slack link, never its user id
+        // (specs/api/slack-link.md).
+        slack: person ? await selfSlackStatus(fastify, person) : null,
       });
     },
   );

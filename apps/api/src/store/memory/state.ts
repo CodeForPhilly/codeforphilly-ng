@@ -13,7 +13,6 @@ import type {
   Event,
   EventRsvp,
   EventSeries,
-  HelpWantedInterestExpression,
   HelpWantedRole,
   Person,
   PersonEvaluation,
@@ -41,7 +40,6 @@ export interface InMemoryState {
   projectBuzz: Map<string, ProjectBuzz>;
   blogPosts: Map<string, BlogPost>;
   helpWantedRoles: Map<string, HelpWantedRole>;
-  helpWantedInterest: Map<string, HelpWantedInterestExpression>;
   events: Map<string, Event>;
   eventRsvps: Map<string, EventRsvp>;
   eventSeries: Map<string, EventSeries>;
@@ -75,6 +73,12 @@ export interface InMemoryState {
   membershipsByProject: Map<string, Set<string>>;
   /** personSlug → Set<membershipId> */
   membershipsByPerson: Map<string, Set<string>>;
+  /**
+   * projectSlug → Set<personSlug> of `member` records with `isAdmin`
+   * (specs/data-model.md → ProjectMembership): authorization and the
+   * active-admin check.
+   */
+  adminsByProject: Map<string, Set<string>>;
 
   /** projectSlug → Set<updateId> */
   updatesByProject: Map<string, Set<string>>;
@@ -110,10 +114,6 @@ export interface InMemoryState {
   /** tagId → Set<tagAssignmentId> */
   tagAssignmentsByTag: Map<string, Set<string>>;
 
-  /** roleId + personSlug → interestId (see {@link interestKey}) */
-  interestByRoleAndPerson: Map<string, string>;
-  /** roleId → Set<interestId> */
-  interestByRole: Map<string, Set<string>>;
 
   /**
    * Slug-history index, keyed by `${entityType}:${oldSlug}` → newSlug + expiry.
@@ -172,10 +172,6 @@ export function rsvpKey(eventSlug: string, personSlug: string): string {
   return `${eventSlug}:${personSlug}`;
 }
 
-/** Compose the role+person interest key. */
-export function interestKey(roleId: string, personSlug: string): string {
-  return `${roleId}:${personSlug}`;
-}
 
 /** Compose a project-scoped child key (update number, buzz slug). */
 export function projectChildKey(projectSlug: string, child: string | number): string {
@@ -225,7 +221,6 @@ export function createEmptyState(): InMemoryState {
     projectBuzz: new Map(),
     blogPosts: new Map(),
     helpWantedRoles: new Map(),
-    helpWantedInterest: new Map(),
     events: new Map(),
     eventRsvps: new Map(),
     eventSeries: new Map(),
@@ -238,6 +233,7 @@ export function createEmptyState(): InMemoryState {
     tagIdByHandle: new Map(),
     membershipsByProject: new Map(),
     membershipsByPerson: new Map(),
+    adminsByProject: new Map(),
     updatesByProject: new Map(),
     updateByProjectAndNumber: new Map(),
     buzzByProject: new Map(),
@@ -248,8 +244,6 @@ export function createEmptyState(): InMemoryState {
     helpWantedByProject: new Map(),
     tagAssignmentsByTaggable: new Map(),
     tagAssignmentsByTag: new Map(),
-    interestByRoleAndPerson: new Map(),
-    interestByRole: new Map(),
     slugHistory: new Map(),
     personEvaluations: new Map(),
     evaluationsByPerson: new Map(),
@@ -380,6 +374,7 @@ export function indexMembership(state: InMemoryState, m: ProjectMembership): voi
   state.projectMemberships.set(m.id, m);
   addToSet(state.membershipsByProject, m.projectSlug, m.id);
   addToSet(state.membershipsByPerson, m.personSlug, m.id);
+  if (m.state === 'member' && m.isAdmin) addToSet(state.adminsByProject, m.projectSlug, m.personSlug);
 }
 
 /** Add or replace a project update and update secondary indices. */
@@ -418,20 +413,13 @@ export function indexBlogPost(state: InMemoryState, post: BlogPost): void {
 }
 
 /** Add or replace a help-wanted role and update secondary indices. */
-export function indexHelpWantedRole(state: InMemoryState, role: HelpWantedRole): void {
+export function indexHelpWantedRole(state: InMemoryState, input: HelpWantedRole): void {
+  // A record written before help-wanted-roles v3 has no filledByIds; read it as none.
+  const role = Array.isArray(input.filledByIds) ? input : { ...input, filledByIds: [] };
   const old = state.helpWantedRoles.get(role.id);
   if (old) unindexHelpWantedRole(state, old);
   state.helpWantedRoles.set(role.id, role);
   addToSet(state.helpWantedByProject, role.projectSlug, role.id);
-}
-
-/** Add or replace a help-wanted interest expression and update secondary indices. */
-export function indexHelpWantedInterest(state: InMemoryState, expr: HelpWantedInterestExpression): void {
-  const old = state.helpWantedInterest.get(expr.id);
-  if (old) unindexHelpWantedInterest(state, old);
-  state.helpWantedInterest.set(expr.id, expr);
-  addToSet(state.interestByRole, expr.roleId, expr.id);
-  state.interestByRoleAndPerson.set(interestKey(expr.roleId, expr.personSlug), expr.id);
 }
 
 /** Add or replace one person-evaluation record (one per person + evaluator). */
@@ -519,6 +507,7 @@ export function unindexMembership(state: InMemoryState, m: ProjectMembership): v
   state.projectMemberships.delete(m.id);
   removeFromSet(state.membershipsByProject, m.projectSlug, m.id);
   removeFromSet(state.membershipsByPerson, m.personSlug, m.id);
+  if (m.state === 'member' && m.isAdmin) removeFromSet(state.adminsByProject, m.projectSlug, m.personSlug);
 }
 
 export function unindexProjectUpdate(state: InMemoryState, update: ProjectUpdate): void {
@@ -545,15 +534,6 @@ export function unindexBlogPost(state: InMemoryState, post: BlogPost): void {
 export function unindexHelpWantedRole(state: InMemoryState, role: HelpWantedRole): void {
   state.helpWantedRoles.delete(role.id);
   removeFromSet(state.helpWantedByProject, role.projectSlug, role.id);
-}
-
-export function unindexHelpWantedInterest(
-  state: InMemoryState,
-  expr: HelpWantedInterestExpression,
-): void {
-  state.helpWantedInterest.delete(expr.id);
-  removeFromSet(state.interestByRole, expr.roleId, expr.id);
-  deleteIfOwned(state.interestByRoleAndPerson, interestKey(expr.roleId, expr.personSlug), expr.id);
 }
 
 export function unindexEvent(state: InMemoryState, event: Event): void {

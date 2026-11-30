@@ -1,34 +1,13 @@
 /**
- * Notification fan-out for help-wanted side-effects.
+ * Notification fan-out: membership, application, account and event email.
  *
- * v1 ships with email + slack-DM channels; Slack DM is stubbed until the
- * Slack integration exists. Failures are logged but never fail the request —
- * the spec says express-interest returns 202 to the caller regardless.
+ * Failures are logged but never fail the request: a transition succeeds
+ * whether or not mail is delivered (specs/behaviors/project-membership.md).
  *
  * The email transport is also stubbed; this module exists so the
  * surface is in place for write-api to call and for tests to spy on.
  */
 import type { FastifyBaseLogger } from 'fastify';
-
-export interface HelpWantedInterestNotification {
-  readonly maintainerEmail: string | null;
-  readonly maintainerSlackHandle: string | null;
-  readonly roleTitle: string;
-  readonly projectTitle: string;
-  readonly projectSlug: string;
-  readonly roleId: string;
-  readonly interestedPersonFullName: string;
-  readonly interestedPersonSlug: string;
-  readonly message: string | null;
-}
-
-export interface HelpWantedFillNotification {
-  readonly maintainerEmail: string | null;
-  readonly roleTitle: string;
-  readonly projectTitle: string;
-  readonly filledByFullName: string | null;
-  readonly filledBySlug: string | null;
-}
 
 /**
  * Welcome notification — fires once per Person on the GitHub OAuth
@@ -108,9 +87,99 @@ export interface EventReminderNotification {
   readonly planLine: string | null;
 }
 
+/** An admin added someone to a project (project-membership.md → Notifications). */
+export interface MemberAddedNotification {
+  readonly email: string;
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly addedByName: string;
+}
+
+/** Fields every follower email carries (project-membership.md → Notifications). */
+interface FollowerEmailBase {
+  readonly email: string;
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+}
+
+/** A new project update, to the project's followers, applicants and members. */
+export interface ProjectUpdateNotification extends FollowerEmailBase {
+  readonly number: number;
+  readonly authorName: string;
+  /** Plain-text excerpt of the update. */
+  readonly excerpt: string;
+}
+
+/** A new open need, to the project's followers, applicants and members. */
+export interface NewNeedNotification extends FollowerEmailBase {
+  readonly roleId: string;
+  readonly title: string;
+  /** Plain-text excerpt of the need's description. */
+  readonly excerpt: string;
+}
+
+/** One applicant fact line set, as admins see it (project-membership.md → What admins see). */
+export interface ApplicantFacts {
+  readonly accountCreatedAt: string;
+  readonly hasGitHubLink: boolean;
+  readonly memberOf: ReadonlyArray<{ readonly slug: string; readonly title: string }>;
+}
+
+/** A new visible application, or its 14-day reminder, to one active admin. */
+export interface NewApplicationNotification {
+  readonly email: string;
+  /** The admin's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly applicantName: string;
+  readonly applicantSlug: string;
+  readonly facts: ApplicantFacts;
+  readonly needs: readonly string[];
+  /** Plain text; shown as-is, never rendered or linked. */
+  readonly offer: string | null;
+  readonly reminder: boolean;
+}
+
+/** A decision on an application, to the applicant. */
+export interface ApplicationDecisionNotification {
+  readonly email: string;
+  /** The applicant's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  /** accepted; closed by an admin (with the unstored note); closed by the site for age. */
+  readonly outcome: 'accepted' | 'closed' | 'closed-for-age';
+  readonly note: string | null;
+  readonly chatChannel: string | null;
+}
+
+/**
+ * To a project admin: an agent recorded a decision in their name
+ * (specs/behaviors/authorization.md → On behalf of a project admin), so a
+ * decision they did not make surfaces at once.
+ */
+export interface AgentDecisionConfirmation {
+  readonly email: string;
+  /** The admin's name. */
+  readonly fullName: string;
+  readonly projectTitle: string;
+  readonly projectSlug: string;
+  readonly applicantName: string;
+  readonly decision: 'accepted' | 'closed';
+  /** The agent account's name, e.g. "Example Ops Bot". */
+  readonly agentName: string;
+}
+
 export interface Notifier {
-  notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }>;
-  notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }>;
+  notifyAgentDecisionConfirmation(n: AgentDecisionConfirmation): Promise<{ delivered: boolean }>;
+  notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }>;
+  notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }>;
+  notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }>;
+  notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }>;
+  notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }>;
   notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }>;
   notifyPasswordReset(n: PasswordResetNotification): Promise<{ delivered: boolean }>;
   notifyEventRsvp(n: EventRsvpNotification): Promise<{ delivered: boolean }>;
@@ -131,13 +200,35 @@ export class LoggingNotifier implements Notifier {
     this.#log = log;
   }
 
-  async notifyHelpWantedInterest(n: HelpWantedInterestNotification): Promise<{ delivered: boolean }> {
-    this.#log.info({ kind: 'help-wanted.interest', ...n }, 'help-wanted interest notification');
+  async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'membership.added', project: n.projectSlug }, 'member added notification');
     return { delivered: true };
   }
 
-  async notifyHelpWantedFilled(n: HelpWantedFillNotification): Promise<{ delivered: boolean }> {
-    this.#log.info({ kind: 'help-wanted.filled', ...n }, 'help-wanted fill notification');
+  async notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }> {
+    // Never the offer: it is the applicant's text, and logs are not where it belongs.
+    this.#log.info({ kind: n.reminder ? 'application.reminder' : 'application.new', project: n.projectSlug }, 'application notification');
+    return { delivered: true };
+  }
+
+  async notifyAgentDecisionConfirmation(n: AgentDecisionConfirmation): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: `application.agent-${n.decision}`, project: n.projectSlug }, 'agent decision confirmation');
+    return { delivered: true };
+  }
+
+  async notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }> {
+    // Never the note: it is emailed and stored nowhere, logs included.
+    this.#log.info({ kind: `application.${n.outcome}`, project: n.projectSlug }, 'application decision notification');
+    return { delivered: true };
+  }
+
+  async notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'follower.update', project: n.projectSlug, number: n.number }, 'follower update notification');
+    return { delivered: true };
+  }
+
+  async notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }> {
+    this.#log.info({ kind: 'follower.need', project: n.projectSlug, roleId: n.roleId }, 'follower need notification');
     return { delivered: true };
   }
 
