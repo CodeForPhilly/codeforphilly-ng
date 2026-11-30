@@ -93,7 +93,7 @@ vote nobody had cast on it.)
       "lastSlackSsoAt": "2026-09-18T01:15:00Z",
       "emailBounce": null,
       "bioExcerpt": "first ~160 chars of bio, markdown stripped",
-      "footprint": { "memberships": 2, "updates": 1, "buzz": 0, "blogPosts": 0, "helpWantedInterest": 1, "tags": 3, "rsvps": 1 },
+      "footprint": { "memberships": 2, "applications": 1, "follows": 3, "updates": 1, "buzz": 0, "blogPosts": 0, "tags": 3, "rsvps": 1 },
       "latestVote": { "verdict": "legit", "voter": { "slug": "chris", "fullName": "Chris Alfano" }, "evaluatedAt": "…" },
       "stagedVote": null,
       "purgeAfter": null,
@@ -124,9 +124,9 @@ Field notes:
   `github-new-account` (< 30 days), `github-no-activity` (0 repos and 0
   followers), `slug-purged-before` (a [`spam-purges`](../data-model.md#spampurge)
   record names this slug: an earlier account under it was purged as spam).
-  Informational: `slack-sso`, `has-footprint` (any membership, update, buzz
-  item, blog post or help-wanted interest; tags and RSVPs do not count toward
-  it).
+  Informational: `slack-sso`, `has-footprint` (any membership in state
+  `member`, application, update, buzz item or blog post; follows, tags and
+  RSVPs do not count toward it).
 - `footprint` counts the member's records of each kind in the detail's
   `footprint` lists below; `rsvps` counts every event RSVP on record for the
   member, past and upcoming events alike.
@@ -166,11 +166,12 @@ The row above, plus the full footprint and vote history:
   "data": {
     "person": { …Person as GET /api/people/:slug for staff, including email and deletedAt… },
     "footprint": {
-      "memberships": [ { "project": { "slug", "title" }, "role", "joinedAt" } ],
+      "memberships": [ { "project": { "slug", "title" }, "role", "isAdmin", "via", "joinedAt" } ],
+      "applications": [ { "project": { "slug", "title" }, "status", "submittedAt", "closedBy" } ],
+      "follows":     [ { "project": { "slug", "title" }, "followedAt" } ],
       "updates":     [ { "project": { "slug", "title" }, "number", "title", "postedAt" } ],
       "buzz":        [ { "project": { "slug", "title" }, "slug", "title", "postedAt" } ],
       "blogPosts":   [ { "slug", "title", "postedAt" } ],
-      "helpWantedInterest": [ { "project": { "slug", "title" }, "role": { "title" }, "createdAt" } ],
       "tags":        [ { "handle", "type" } ],
       "rsvps":       [ { "event": { "slug", "title", "startsAt" }, "createdAt" } ]
     },
@@ -446,18 +447,15 @@ and runs its checks under the same lock.
 6. **Nothing shared.** The member must not have created a project anyone else
    has touched (the rule in
    [person-lifecycle.md → Purge](../behaviors/person-lifecycle.md#purge-cascading-hard-delete-admin-only)),
-   and must not be a maintainer of any project with another member:
-   `409 shared_project`. A purge must never take a project or leave one
-   without its maintainer on an agent's say-so.
-   **Being a plain member of someone else's project does not block.** Joining
-   is self-service (`POST /api/projects/:slug/members/join`, any signed-in
-   user, no maintainer acceptance), so it carries no one else's judgment, and
-   spam accounts join real projects to borrow their credibility. The purge
-   removes the member's own membership and anything they posted there; the
-   project and everyone else's records are untouched. (A membership a
-   maintainer *added* would be different, but the membership record does not
-   say who added it; the agent's own policy treats a maintainer-added
-   membership as a reason not to act — see the plan.)
+   must not be an admin of any project with another member, and must not
+   hold a membership an admin chose (`via = added` or `application`) on a
+   project with another member: `409 shared_project`. A purge must never take
+   a project, leave one without its admins, or overrule an admin's choice of
+   member on an agent's say-so.
+   **Following or applying to someone else's project does not block.** Both
+   are self-service and carry no one else's judgment. The purge removes the
+   member's follows and applications and anything they posted; the project and
+   everyone else's records are untouched.
 7. **The evidence goes with the purge.** Every evidence record must be one the
    purge deletes (the member's own record, a project the purge takes, or an
    update, buzz item or role they authored that goes with them):

@@ -30,7 +30,7 @@ The description column is the canonical short text. Render it in tooltips on sta
 
 ## Transition policy
 
-v1 imposes no transition restrictions. Anyone permitted to edit a project (`maintainer | staff`) can set any stage.
+v1 imposes no transition restrictions. Anyone permitted to edit a project (`project-admin | staff`) can set any stage.
 
 We track the desired-but-deferred policy for a future release:
 

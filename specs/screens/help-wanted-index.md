@@ -27,7 +27,7 @@
 
 - H1 "Help Wanted" with badge showing `metadata.totalItems`
 - Intro paragraph: "Concrete, time-boxed ways to contribute to Code for Philly projects."
-- Right side: "Post a role" button → opens a project picker (only projects the user can post help-wanted on are listed); clicking a project navigates to `/projects/:slug` with the post-role modal open. Visible to any user who maintains at least one project.
+- Right side: "Post a role" button → opens a project picker (only projects the user can post help-wanted on are listed); clicking a project navigates to `/projects/:slug` with the post-role modal open. Visible to any user who is an admin of at least one project.
 
 ### Sidebar
 
@@ -49,7 +49,8 @@ For each role:
 - Commitment chip ("~4 hrs/week" or "Flexible commitment")
 - Tag chips
 - Footer: poster avatar + name, "posted {relativeTime}"
-- Right edge: "Express Interest" button (signed-in users only; replaced with "Sign in to express interest" link for anonymous)
+- Right edge: the need's action per [help-wanted-roles.md](../behaviors/help-wanted-roles.md#display-rules-across-screens) — "Apply", "Application sent ✓", "Member", "Sign in to apply", or "Not taking applications" when the project has no active admin
+- "Details" link if `detailsUrl`
 
 Empty state: "No open roles match your filters." with a "Clear filters" button if any are active.
 
@@ -62,7 +63,7 @@ Same conventions as other index screens.
 | Action | API call | On success |
 | ------ | -------- | ---------- |
 | Filter | URL state | Re-fetch |
-| Express interest | `POST /api/projects/:slug/help-wanted/:roleId/express-interest` (inline modal asks for optional message) | Button becomes "Interest Sent ✓"; refresh card state |
+| Apply | Opens the project's apply form with this need ticked (other open needs of the project are listed too); submits `POST /api/projects/:slug/applications` | Button becomes "Application sent ✓" |
 | Navigate to project | Navigation | – |
 | Post a role | Picker → navigation to `/projects/:slug?openModal=help-wanted` | – |
 
@@ -74,9 +75,9 @@ Same conventions as other index screens.
 
 ## Authorization
 
-| Caller | Express interest | Post a role | Manage role status |
+| Caller | Apply | Post a role | Manage role status |
 | ------ | :--------------: | :---------: | :----------------: |
 | Anonymous | – | – | – |
-| User | ✓ | only for projects they maintain | only for projects they maintain |
+| User | ✓ (not on projects they're a member of) | only for projects they're an admin of | only for projects they're an admin of |
 | Staff | ✓ | any project | any project |
 | Administrator | ✓ | any project | any project |

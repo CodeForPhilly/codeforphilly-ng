@@ -41,7 +41,7 @@ Each card:
 
 - Avatar (large, square with rounded corners)
 - Full name (linked to `/members/<slug>`)
-- "Maintainer of N project(s)" if `memberOfCount > 0` (with maintainer count specifically; computed on the API as part of `PersonListItem`)
+- "Member of N project(s)" if `memberOfCount > 0` (members only, not follows; computed on the API as part of `PersonListItem`), with "admin of M" when `adminOfCount > 0`
 - Up to 3 top tags as chips
 - Hover state lifts the card; whole card is clickable
 

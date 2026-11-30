@@ -15,7 +15,6 @@ import type {
   BlogPost,
   Event,
   EventRsvp,
-  HelpWantedInterestExpression,
   HelpWantedRole,
   Person,
   Project,
@@ -36,7 +35,6 @@ import {
   indexEventSeries,
   indexAgentGrant,
   indexSpamPurge,
-  indexHelpWantedInterest,
   indexPersonEvaluation,
   indexHelpWantedRole,
   indexMembership,
@@ -67,7 +65,6 @@ function makeProject(n: number, slug: string, legacyId: number): Project {
     summary: null,
     overview: null,
     stage: 'prototyping',
-    maintainerId: null,
     featured: false,
     deletedAt: null,
     createdAt: NOW,
@@ -113,7 +110,7 @@ function makeAssignment(n: number, tagId: string, projectId: string): TagAssignm
  * this test is about index bookkeeping, not record validation.
  */
 function makeMembership(n: number, projectSlug: string, personSlug: string): ProjectMembership {
-  return { id: uuid(n), projectSlug, personSlug, role: 'member', createdAt: NOW, updatedAt: NOW } as unknown as ProjectMembership;
+  return { id: uuid(n), projectSlug, personSlug, state: 'member', isAdmin: true, role: 'member', via: 'legacy', muted: false, followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW } as ProjectMembership;
 }
 
 function makeUpdate(n: number, projectSlug: string, number: number): ProjectUpdate {
@@ -126,10 +123,6 @@ function makeBlogPost(n: number, slug: string, legacyId: number): BlogPost {
 
 function makeRole(n: number, projectSlug: string): HelpWantedRole {
   return { id: uuid(n), projectSlug, createdAt: NOW, updatedAt: NOW } as unknown as HelpWantedRole;
-}
-
-function makeInterest(n: number, roleId: string, personSlug: string): HelpWantedInterestExpression {
-  return { id: uuid(n), roleId, personSlug, createdAt: NOW } as unknown as HelpWantedInterestExpression;
 }
 
 function makeEvent(n: number, slug: string, legacyId: number): Event {
@@ -173,7 +166,6 @@ function buildState(base: number, slugs: { project: string; buzz: string; oldSlu
   indexProjectUpdate(state, makeUpdate(base + 7, project.slug, 1));
   indexBlogPost(state, makeBlogPost(base + 8, `${slugs.project}-post`, 7));
   indexHelpWantedRole(state, role);
-  indexHelpWantedInterest(state, makeInterest(base + 10, role.id, person.slug));
   indexSlugHistory(state, makeSlugHistory(base + 11, project.id, slugs.oldSlug, slugs.project));
   const series = { id: uuid(base + 14), slug: `${slugs.project}-series`, title: 'Series', createdAt: NOW, updatedAt: NOW };
   indexEventSeries(state, series);

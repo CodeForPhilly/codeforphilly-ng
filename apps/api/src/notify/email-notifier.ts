@@ -3,14 +3,9 @@
  *
  * Renders each notification through the templates module and hands the
  * result to an `EmailTransport` (Postmark in production — see
- * `postmark-transport.ts`). Delivery failures are logged but never thrown —
- * per `specs/api/projects-help-wanted.md`, the express-interest endpoint
- * returns 202 to the caller regardless of downstream notification outcome,
- * and the auth routes fire-and-forget for the same reason.
- *
- * Slack DM is deliberately out of scope here (tracked at #95); this is
- * the email-only first cut. The Notifier interface still accepts
- * `maintainerSlackHandle` so the data flow is ready when Slack lands.
+ * `postmark-transport.ts`). Delivery failures are logged but never thrown:
+ * every caller fires and forgets, since a transition succeeds whether or not
+ * mail is delivered.
  */
 import type { FastifyBaseLogger } from 'fastify';
 
@@ -19,9 +14,12 @@ import type {
   EventReminderNotification,
   EventRsvpNotification,
   EventUpdatedNotification,
-  HelpWantedFillNotification,
-  HelpWantedInterestNotification,
+  ApplicationDecisionNotification,
+  MemberAddedNotification,
+  NewApplicationNotification,
+  NewNeedNotification,
   Notifier,
+  ProjectUpdateNotification,
   PasswordResetNotification,
   WelcomeNotification,
 } from './index.js';
@@ -32,11 +30,16 @@ import {
   renderEventUpdatedEmail,
 } from './event-templates.js';
 import {
-  renderFilledEmail,
-  renderInterestEmail,
   renderPasswordResetEmail,
   renderWelcomeEmail,
 } from './templates.js';
+import {
+  renderApplicationDecisionEmail,
+  renderMemberAddedEmail,
+  renderNewApplicationEmail,
+  renderNewNeedEmail,
+  renderProjectUpdateEmail,
+} from './membership-templates.js';
 import type { EmailAttachment, EmailTransport } from './transport.js';
 
 /** Common shape of every template renderer's output. */
@@ -71,20 +74,49 @@ export class EmailNotifier implements Notifier {
     this.#log = opts.logger;
   }
 
-  async notifyHelpWantedInterest(
-    n: HelpWantedInterestNotification,
-  ): Promise<{ delivered: boolean }> {
-    const ctx = { kind: 'help-wanted.interest', projectSlug: n.projectSlug, roleId: n.roleId };
-    if (!n.maintainerEmail) {
-      this.#log.warn(ctx, 'help-wanted interest: no maintainer email; skipped');
+  async notifyMemberAdded(n: MemberAddedNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'membership.added', project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'member added: no email address; skipped');
       return { delivered: false };
     }
-    return this.#deliver(
-      'help-wanted interest',
-      ctx,
-      n.maintainerEmail,
-      renderInterestEmail(n, this.#siteHost),
-    );
+    return this.#deliver('member added', ctx, n.email, renderMemberAddedEmail(n, this.#siteHost));
+  }
+
+  async notifyNewApplication(n: NewApplicationNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: n.reminder ? 'application.reminder' : 'application.new', project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'application notice: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('application notice', ctx, n.email, renderNewApplicationEmail(n, this.#siteHost));
+  }
+
+  async notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: `application.${n.outcome}`, project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'application decision: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('application decision', ctx, n.email, renderApplicationDecisionEmail(n, this.#siteHost));
+  }
+
+  async notifyProjectUpdate(n: ProjectUpdateNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'follower.update', project: n.projectSlug, number: n.number };
+    if (!n.email) {
+      this.#log.warn(ctx, 'follower update: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('follower update', ctx, n.email, renderProjectUpdateEmail(n, this.#siteHost));
+  }
+
+  async notifyNewNeed(n: NewNeedNotification): Promise<{ delivered: boolean }> {
+    const ctx = { kind: 'follower.need', project: n.projectSlug, roleId: n.roleId };
+    if (!n.email) {
+      this.#log.warn(ctx, 'follower need: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('follower need', ctx, n.email, renderNewNeedEmail(n, this.#siteHost));
   }
 
   async notifyWelcomeOnSignup(n: WelcomeNotification): Promise<{ delivered: boolean }> {
@@ -107,22 +139,6 @@ export class EmailNotifier implements Notifier {
       ctx,
       n.email,
       renderPasswordResetEmail(n, this.#siteHost),
-    );
-  }
-
-  async notifyHelpWantedFilled(
-    n: HelpWantedFillNotification,
-  ): Promise<{ delivered: boolean }> {
-    const ctx = { kind: 'help-wanted.filled', projectTitle: n.projectTitle };
-    if (!n.maintainerEmail) {
-      this.#log.warn(ctx, 'help-wanted fill: no maintainer email; skipped');
-      return { delivered: false };
-    }
-    return this.#deliver(
-      'help-wanted fill',
-      ctx,
-      n.maintainerEmail,
-      renderFilledEmail(n, this.#siteHost),
     );
   }
 

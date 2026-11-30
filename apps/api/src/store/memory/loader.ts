@@ -12,7 +12,6 @@ import {
   indexEvent,
   indexEventRsvp,
   indexEventSeries,
-  indexHelpWantedInterest,
   indexHelpWantedRole,
   indexMembership,
   indexPerson,
@@ -48,7 +47,6 @@ export async function loadInMemoryState(publicStore: PublicStore): Promise<InMem
   // config PR yet — queryAll returns [] in that case, which is fine.
   const blogPosts = await publicStore['blog-posts'].queryAll();
   const roles = await publicStore['help-wanted-roles'].queryAll();
-  const interests = await publicStore['help-wanted-interest'].queryAll();
   const slugHistoryRecords = await publicStore['slug-history'].queryAll();
   // Human spam votes. Absent on data repos without the sheet config → [].
   const evaluations = await publicStore['person-evaluations'].queryAll();
@@ -69,7 +67,6 @@ export async function loadInMemoryState(publicStore: PublicStore): Promise<InMem
   for (const b of buzzes) indexProjectBuzz(state, b);
   for (const bp of blogPosts) indexBlogPost(state, bp);
   for (const r of roles) indexHelpWantedRole(state, r);
-  for (const i of interests) indexHelpWantedInterest(state, i);
   // Slug-history is filtered for expiry inside indexSlugHistory — records
   // past their 90-day window are skipped (the sheet retains them until a
   // separate sweeper purges; this is the read-path defense).

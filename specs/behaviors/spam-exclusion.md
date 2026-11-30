@@ -121,8 +121,7 @@ Applied to `published`, re-runnably. For each pruned person:
 
 1. Delete the `people` record.
 2. Cascade-delete records that belong to that person:
-   - `project-membership` where `personId` matches
-   - `help-wanted-interest` where `personId` matches
+   - `project-membership` where `personId` matches (every state: follows and applications too)
    - `event-rsvps` where `personSlug` matches
    - `tag-assignment` where `taggableType = "person"` and the taggable is that person
 3. Unlink (do **not** delete) `project-update` records whose `authorId` is the
@@ -143,7 +142,7 @@ deactivates the person immediately — [person-lifecycle.md](./person-lifecycle.
 and for the scheduled spam purge; the public read services stay spam-unaware. After a prune, `published` holds
 only kept people (legit + uncertain + unevaluated minus confident spam), so the
 in-memory state, indices, and FTS are built over that smaller set. Dangling
-references are avoided by the cascade, so member lists, help-wanted interest, and
+references are avoided by the cascade, so member lists, follows, applications and
 person tags never point at a removed person.
 
 ## Re-runnability & operations

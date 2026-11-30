@@ -4,20 +4,17 @@
  *   GET  /api/help-wanted (global browse)
  *   POST /api/projects/:slug/help-wanted
  *   PATCH /api/projects/:slug/help-wanted/:roleId
- *   POST /api/projects/:slug/help-wanted/:roleId/express-interest
+ *   POST /api/projects/:slug/help-wanted/:roleId/express-interest   (410: removed)
  *   POST /api/projects/:slug/help-wanted/:roleId/fill
  *   POST /api/projects/:slug/help-wanted/:roleId/close
  *   POST /api/projects/:slug/help-wanted/:roleId/reopen
  */
 import type { FastifyInstance } from 'fastify';
 import { ok, paginated } from '../lib/response.js';
-import { ApiNotFoundError, ApiValidationError } from '../lib/errors.js';
+import { ApiNotFoundError, ApiValidationError, GoneError } from '../lib/errors.js';
 import { getCallerSession } from '../services/permissions.js';
 import { buildTransactionOptions } from '../store/commit-meta.js';
-import { interestKey, projectBySlug } from '../store/memory/state.js';
-import { computeHelpWantedPermissions } from '../services/permissions.js';
-import { serializeHelpWantedRole } from '../services/serializers/help-wanted.js';
-import type { HelpWantedRole, ProjectMembership } from '@cfp/shared/schemas';
+import type { HelpWantedRole } from '@cfp/shared/schemas';
 
 export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> {
   // GET /api/projects/:slug/help-wanted
@@ -56,7 +53,7 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
         perPage: q['perPage'] as number | undefined,
       };
 
-      const result = fastify.services.helpWanted.listForProject(slug, opts, caller);
+      const result = await fastify.services.helpWanted.listForProject(slug, opts, caller);
 
       if ('error' in result) {
         if (result.error === 'not_found') throw new ApiNotFoundError(`Project '${slug}' not found`);
@@ -114,7 +111,7 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
         perPage: q['perPage'] as number | undefined,
       };
 
-      const result = fastify.services.helpWanted.globalBrowse(opts, caller);
+      const result = await fastify.services.helpWanted.globalBrowse(opts, caller);
 
       if ('error' in result) {
         if (result.error === 'invalid_sort') {
@@ -145,40 +142,9 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
     },
   );
 
-  function serializeRoleResponse(role: HelpWantedRole, request: Parameters<typeof getCallerSession>[0]) {
-    const project = projectBySlug(fastify.inMemoryState, role.projectSlug)!;
-    const memberships = [...(fastify.inMemoryState.membershipsByProject.get(role.projectSlug) ?? [])]
-      .map((id) => fastify.inMemoryState.projectMemberships.get(id))
-      .filter((m): m is ProjectMembership => m !== undefined);
-    const postedBy = fastify.inMemoryState.people.get(role.postedById) ?? null;
-    const filledBy = role.filledById
-      ? (fastify.inMemoryState.people.get(role.filledById) ?? null)
-      : null;
-    const tagAssignments = [...(fastify.inMemoryState.tagAssignmentsByTaggable.get(role.id) ?? [])]
-      .map((id) => fastify.inMemoryState.tagAssignments.get(id))
-      .filter((ta): ta is NonNullable<typeof ta> => ta !== undefined);
-    const caller = getCallerSession(request);
-    const interestCount = fastify.inMemoryState.interestByRole.get(role.id)?.size ?? 0;
-    const alreadyExpressed = caller
-      ? fastify.inMemoryState.interestByRoleAndPerson.has(interestKey(role.id, caller.slug))
-      : false;
-    const permissions = computeHelpWantedPermissions(
-      caller,
-      role,
-      project,
-      memberships,
-      alreadyExpressed,
-    );
-    return serializeHelpWantedRole(role, {
-      project,
-      postedBy,
-      filledBy,
-      tagAssignments,
-      allTags: fastify.inMemoryState.tags,
-      interestCount,
-      permissions,
-    });
-  }
+  const serializeRoleResponse = (role: HelpWantedRole, request: Parameters<typeof getCallerSession>[0]) =>
+    fastify.services.helpWanted.serializeOne(role, getCallerSession(request));
+
 
   // POST /api/projects/:slug/help-wanted
   fastify.post('/api/projects/:slug/help-wanted', {
@@ -204,8 +170,18 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
       async (tx) => fastify.services.helpWantedWrite.create(tx, slug, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
+    // Posting an open need emails followers (help-wanted-roles.md → Side effects).
+    const role = result.value.role;
+    void fastify.followerMailer
+      .notify(role.projectSlug, role.postedById, {
+        kind: 'need',
+        roleId: role.id,
+        title: role.title,
+        description: role.description,
+      })
+      .catch((err: unknown) => fastify.log.error({ err }, 'follower email for need failed'));
     reply.code(201);
-    return ok(serializeRoleResponse(result.value.role, request));
+    return ok(await serializeRoleResponse(result.value.role, request));
   });
 
   // PATCH /api/projects/:slug/help-wanted/:roleId
@@ -237,54 +213,25 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
         fastify.services.helpWantedWrite.update(tx, slug, roleId, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(serializeRoleResponse(result.value.role, request));
+    return ok(await serializeRoleResponse(result.value.role, request));
   });
 
-  // POST /api/projects/:slug/help-wanted/:roleId/express-interest
+  // POST /api/projects/:slug/help-wanted/:roleId/express-interest — removed:
+  // a person interested in a need applies to the project with it selected
+  // (specs/api/projects-help-wanted.md). Answers 410 for one release; remove
+  // this handler in the release after next, so the path 404s.
   fastify.post('/api/projects/:slug/help-wanted/:roleId/express-interest', {
     schema: {
       tags: ['help-wanted'],
-      summary: 'Express interest in a role',
+      summary: 'Removed: apply to the project with this need selected',
       params: {
         type: 'object',
         properties: { slug: { type: 'string' }, roleId: { type: 'string' } },
         required: ['slug', 'roleId'],
       },
-      body: { type: 'object' },
     },
-  }, async (request, reply) => {
-    const { slug, roleId } = request.params as { slug: string; roleId: string };
-    const body = (request.body ?? {}) as { message?: string | null };
-    const result = await fastify.store.transact(
-      buildTransactionOptions({
-        request,
-        action: 'help-wanted.express-interest',
-        subjectType: 'help-wanted-role',
-        subjectSlug: `${slug}/${roleId}`,
-        responseCode: 202,
-      }),
-      async (tx) =>
-        fastify.services.helpWantedWrite.expressInterest(tx, slug, roleId, body, request.session),
-    );
-    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-
-    // Fire notification AFTER commit. Failures here log but do not fail.
-    void fastify.notifier
-      .notifyHelpWantedInterest({
-        maintainerEmail: null,
-        maintainerSlackHandle: result.value.poster?.slackHandle ?? null,
-        roleTitle: result.value.role.title,
-        projectTitle: result.value.project.title,
-        projectSlug: result.value.project.slug,
-        roleId: result.value.role.id,
-        interestedPersonFullName: request.session.person!.fullName,
-        interestedPersonSlug: request.session.person!.slug,
-        message: result.value.expression.message ?? null,
-      })
-      .catch((err) => request.log.warn({ err }, 'help-wanted interest notification failed'));
-
-    reply.code(202);
-    return ok({ delivered: true });
+  }, async () => {
+    throw new GoneError('Express interest is gone: apply to the project with this need selected');
   });
 
   // POST /api/projects/:slug/help-wanted/:roleId/fill
@@ -301,7 +248,7 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
     },
   }, async (request) => {
     const { slug, roleId } = request.params as { slug: string; roleId: string };
-    const body = (request.body ?? {}) as { filledBySlug?: string | null };
+    const body = (request.body ?? {}) as { filledBySlugs?: string[]; keepOpen?: boolean };
     const result = await fastify.store.transact(
       buildTransactionOptions({
         request,
@@ -309,25 +256,13 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
         subjectType: 'help-wanted-role',
         subjectSlug: `${slug}/${roleId}`,
         responseCode: 200,
-        ...(body.filledBySlug
-          ? { extraTrailers: { 'Filled-By-Slug': body.filledBySlug } }
-          : {}),
+        ...(body.filledBySlugs?.length ? { extraTrailers: { 'Filled-By-Slugs': body.filledBySlugs.join(', ') } } : {}),
       }),
       async (tx) => fastify.services.helpWantedWrite.fill(tx, slug, roleId, body, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
 
-    void fastify.notifier
-      .notifyHelpWantedFilled({
-        maintainerEmail: null,
-        roleTitle: result.value.role.title,
-        projectTitle: result.value.project.title,
-        filledByFullName: result.value.filledBy?.fullName ?? null,
-        filledBySlug: result.value.filledBy?.slug ?? null,
-      })
-      .catch((err) => request.log.warn({ err }, 'help-wanted filled notification failed'));
-
-    return ok(serializeRoleResponse(result.value.role, request));
+    return ok(await serializeRoleResponse(result.value.role, request));
   });
 
   // POST /api/projects/:slug/help-wanted/:roleId/close
@@ -354,7 +289,7 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
       async (tx) => fastify.services.helpWantedWrite.close(tx, slug, roleId, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(serializeRoleResponse(result.value.role, request));
+    return ok(await serializeRoleResponse(result.value.role, request));
   });
 
   // POST /api/projects/:slug/help-wanted/:roleId/reopen
@@ -381,7 +316,7 @@ export async function helpWantedRoutes(fastify: FastifyInstance): Promise<void> 
       async (tx) => fastify.services.helpWantedWrite.reopen(tx, slug, roleId, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(serializeRoleResponse(result.value.role, request));
+    return ok(await serializeRoleResponse(result.value.role, request));
   });
 
   // Silence unused imports — they're used elsewhere when validation failures are

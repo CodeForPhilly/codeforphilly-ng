@@ -69,10 +69,6 @@ async function seedReferencingRecords(): Promise<void> {
       id: '01951a3c-0000-7000-8000-0000000000e4', year: '2026', eventSlug: EVENT_SLUG,
       personSlug: 'other-person', createdAt: NOW, updatedAt: NOW,
     });
-    await tx.sheet('help-wanted-interest').upsert({
-      id: '01951a3c-0000-7000-8000-0000000000e5', roleId: fixtures.helpWantedId,
-      personSlug: fixtures.personSlug, message: 'Count me in', createdAt: NOW,
-    });
     await tx.sheet('person-evaluations').upsert({
       personSlug: fixtures.personSlug, evaluator: 'human-other-person', verdict: 'legit', confidence: 1,
       flags: [], evaluatedAt: NOW,
@@ -139,7 +135,6 @@ function inMemory(state: InMemoryState, sheet: ContractSheet): Rec[] {
     'project-updates': state.projectUpdates,
     'project-buzz': state.projectBuzz,
     'help-wanted-roles': state.helpWantedRoles,
-    'help-wanted-interest': state.helpWantedInterest,
     'event-rsvps': state.eventRsvps,
     'person-evaluations': state.personEvaluations,
     'agent-grants': state.agentGrants,
@@ -267,7 +262,7 @@ describe('rename cascade', () => {
     ]);
   });
 
-  it('a person rename keeps their memberships, interest and RSVP visible through the API', async () => {
+  it('a person rename keeps their memberships and RSVP visible through the API', async () => {
     const newSlug = 'jane-renamed';
     await rename('people', fixtures.personSlug, newSlug);
 

@@ -10,8 +10,10 @@
  *   project-updates       projectId           → projectSlug
  *   project-buzz          projectId           → projectSlug
  *   help-wanted-roles     projectId           → projectSlug
- *   help-wanted-interest  personId            → personSlug
  *   event-rsvps           eventId, personId   → year, eventSlug, personSlug
+ *
+ * (help-wanted-interest was in this list when it ran; that sheet has since been
+ * retired, so the script no longer touches it.)
  *
  * Each slug field comes from the record's on-disk value (writes have always
  * stored it, since the path renders from it), falling back to resolving the
@@ -51,7 +53,6 @@ export const MIGRATED_SHEETS = [
   'project-updates',
   'project-buzz',
   'help-wanted-roles',
-  'help-wanted-interest',
   'event-rsvps',
 ] as const satisfies readonly ContractSheet[];
 type MigratedSheet = (typeof MIGRATED_SHEETS)[number];
@@ -62,7 +63,6 @@ const DROPPED_IDS: Record<MigratedSheet, Record<string, ParentSheet>> = {
   'project-updates': { projectId: 'projects' },
   'project-buzz': { projectId: 'projects' },
   'help-wanted-roles': { projectId: 'projects' },
-  'help-wanted-interest': { personId: 'people' },
   'event-rsvps': { eventId: 'events', personId: 'people' },
 };
 

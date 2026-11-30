@@ -8,7 +8,7 @@ A self-service settings hub for the current user's identity, sessions, newslette
 
 ## Data Requirements
 
-- `GET /api/auth/me` — current person + account level + `hasGitHubLink` + `lastLoginMethod` (returns the self-view including the private-store email + newsletter prefs)
+- `GET /api/auth/me` — current person + account level + `hasGitHubLink` + `lastLoginMethod` + `slack` (`{ linked, linkedAt }`) (returns the self-view including the private-store email + newsletter prefs)
 - `GET /api/auth/sessions` — list of remembered sessions
 - `POST /api/auth/link-github` — invoked from the "Connect GitHub" banner when `hasGitHubLink === false`
 
@@ -29,7 +29,10 @@ The card's contents depend on `me.hasGitHubLink`:
   - For GitHub-linked users: "Sourced from GitHub on every sign-in. To change, update your primary email on GitHub and sign back in here."
   - For password-only users (no GitHub link): "Imported from your Code for Philly account at cutover."
   - Refresh timestamp ("Last updated when you signed in on {date}")
-- **Slack** — placeholder row with a greyed-out "Connect Slack" button (the linking flow isn't yet specified; the row signals direction)
+- **Slack** — the verified link to a Slack user ([api/slack-link.md](../api/slack-link.md)), from `me.slack`:
+  - Not linked: "Connect Slack" button. It shows a one-time code and the instruction "Send this code in a direct message to the ops bot in the Code for Philly Slack within 10 minutes," with the bot's name linked to a DM with it. The row polls `GET /api/auth/me` while the code is live and turns linked when the bot confirms it.
+  - Linked: "Connected to Slack ✓ since {linkedAt}" with "Disconnect". Under it: "Lets the ops bot send you project notices in Slack and act on your replies, such as accepting an application you answer there."
+  - The row never shows the Slack user id.
 
 **State B — GitHub not yet linked** (`me.hasGitHubLink === false`)
 
@@ -44,7 +47,7 @@ The "Connect GitHub" button posts to `POST /api/auth/link-github` (the SPA submi
 Below the banner, the rest of Card 1 still renders:
 
 - **Email** — same display as State A's password-only variant
-- **Slack** — same placeholder
+- **Slack** — same row as State A
 
 The banner is the **only** nag mechanism in v1. No modal interrupts, no toast on every sign-in, no email reminders. Per [behaviors/account-migration.md](../behaviors/account-migration.md#the-nag-banner-on-account).
 
@@ -97,6 +100,8 @@ That post-onboarding claim flow follows the same shape as the OAuth-callback cla
 | ------ | -------- | ---------- |
 | Connect GitHub (when unlinked) | `POST /api/auth/link-github` (redirects to GitHub OAuth) | Callback returns to `/account`; banner disappears |
 | Toggle newsletter | `PATCH /api/people/<slug>/newsletter` | Re-fetch me, success toast |
+| Connect Slack | `POST /api/account/slack-link/code` | Show the code and its expiry |
+| Disconnect Slack | `DELETE /api/account/slack-link` after a confirm | Row returns to "Connect Slack" |
 | Revoke session | `POST /api/auth/sessions/:jti/revoke` | Remove row from list |
 | Sign out | `POST /api/auth/logout` | Redirect to `/` |
 | Claim another legacy account | Navigate to `/account/claim-legacy` | – |

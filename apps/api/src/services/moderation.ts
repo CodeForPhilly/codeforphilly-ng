@@ -10,6 +10,7 @@
  * vote is staged and fenced by the rules in moderation.md → Agent votes.
  */
 import { spamPurgeDueAt } from './spam-purge.js';
+import { membershipsOfPerson } from './memberships.js';
 import {
   agentVotesOnAccount,
   hasHumanVote,
@@ -96,11 +97,15 @@ export interface EarlierPurgeView {
 }
 
 export interface FootprintCounts {
+  /** Records in state `member`. */
   readonly memberships: number;
+  /** Records holding an application, in any status. */
+  readonly applications: number;
+  /** Records in state `follower`; never counted toward `has-footprint`. */
+  readonly follows: number;
   readonly updates: number;
   readonly buzz: number;
   readonly blogPosts: number;
-  readonly helpWantedInterest: number;
   readonly tags: number;
   /** Event RSVPs on record, past and upcoming events alike. */
   readonly rsvps: number;
@@ -156,11 +161,23 @@ export interface ProjectRef {
 }
 
 export interface MemberFootprint {
-  readonly memberships: Array<{ project: ProjectRef; role: string; joinedAt: string }>;
+  readonly memberships: Array<{
+    project: ProjectRef;
+    role: string | null;
+    isAdmin: boolean;
+    via: string | null;
+    joinedAt: string;
+  }>;
+  readonly applications: Array<{
+    project: ProjectRef;
+    status: string;
+    submittedAt: string;
+    closedBy: string | null;
+  }>;
+  readonly follows: Array<{ project: ProjectRef; followedAt: string }>;
   readonly updates: Array<{ project: ProjectRef; number: number; title: string; postedAt: string }>;
   readonly buzz: Array<{ project: ProjectRef; slug: string; title: string; postedAt: string }>;
   readonly blogPosts: Array<{ slug: string; title: string; postedAt: string }>;
-  readonly helpWantedInterest: Array<{ project: ProjectRef; role: { title: string }; createdAt: string }>;
   readonly tags: Array<{ handle: string; type: string }>;
   /** Event RSVPs, newest RSVP first (specs/api/moderation.md → GET /api/admin/members/:slug). */
   readonly rsvps: Array<{ event: EventRef; createdAt: string }>;
@@ -176,8 +193,6 @@ interface AuthoredCounts {
   updates: Map<string, number>;
   buzz: Map<string, number>;
   blogPosts: Map<string, number>;
-  /** Keyed by person slug (interest references people by slug); the rest by person id. */
-  interest: Map<string, number>;
 }
 
 export interface MemberListResult {
@@ -271,7 +286,9 @@ export function computeSignals(input: {
   if (input.slugPurgedBefore) negative('slug-purged-before');
   if (input.lastSlackSsoAt) signals.push('slack-sso');
   const fp = input.footprint;
-  if (fp.memberships + fp.updates + fp.buzz + fp.blogPosts + fp.helpWantedInterest > 0) signals.push('has-footprint');
+  if (fp.memberships + fp.applications + fp.updates + fp.buzz + fp.blogPosts > 0) {
+    signals.push('has-footprint');
+  }
   return { signals, attention };
 }
 
@@ -555,12 +572,14 @@ export class ModerationService {
     const emailBounce = profile?.emailBounce
       ? { type: profile.emailBounce.type, bouncedAt: profile.emailBounce.bouncedAt }
       : null;
+    const records = membershipsOfPerson(this.#state, p.slug);
     const footprint: FootprintCounts = {
-      memberships: this.#state.membershipsByPerson.get(p.slug)?.size ?? 0,
+      memberships: records.filter((m) => m.state === 'member').length,
+      applications: records.filter((m) => m.application).length,
+      follows: records.filter((m) => m.state === 'follower').length,
       updates: authored.updates.get(p.id) ?? 0,
       buzz: authored.buzz.get(p.id) ?? 0,
       blogPosts: authored.blogPosts.get(p.id) ?? 0,
-      helpWantedInterest: authored.interest.get(p.slug) ?? 0,
       tags: this.#state.tagAssignmentsByTaggable.get(p.id)?.size ?? 0,
       rsvps: this.#state.rsvpsByPerson.get(p.slug)?.size ?? 0,
     };
@@ -613,12 +632,32 @@ export class ModerationService {
       return project ? { slug: project.slug, title: project.title } : null;
     };
 
-    const memberships = [...(s.membershipsByPerson.get(slug) ?? [])]
-      .map((mid) => s.projectMemberships.get(mid))
+    const records = membershipsOfPerson(s, slug);
+    const memberships = records
+      .filter((m) => m.state === 'member')
       .flatMap((m) => {
-        const project = m ? projectRef(m.projectSlug) : null;
-        return m && project ? [{ project, role: m.role ?? (m.isMaintainer ? 'maintainer' : 'member'), joinedAt: m.joinedAt }] : [];
+        const project = projectRef(m.projectSlug);
+        return project
+          ? [{ project, role: m.role ?? null, isAdmin: m.isAdmin, via: m.via ?? null, joinedAt: m.joinedAt ?? m.createdAt }]
+          : [];
       });
+
+    const applications = records
+      .filter((m) => m.application)
+      .flatMap((m) => {
+        const project = projectRef(m.projectSlug);
+        const a = m.application!;
+        return project ? [{ project, status: a.status, submittedAt: a.submittedAt, closedBy: a.closedBy ?? null }] : [];
+      })
+      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+
+    const follows = records
+      .filter((m) => m.state === 'follower')
+      .flatMap((m) => {
+        const project = projectRef(m.projectSlug);
+        return project ? [{ project, followedAt: m.followedAt }] : [];
+      })
+      .sort((a, b) => b.followedAt.localeCompare(a.followedAt));
 
     const updates = [...s.projectUpdates.values()]
       .filter((u) => u.authorId === id)
@@ -642,15 +681,6 @@ export class ModerationService {
       .map((bp) => ({ slug: bp.slug, title: bp.title, postedAt: bp.postedAt }))
       .sort((a, b) => b.postedAt.localeCompare(a.postedAt));
 
-    const helpWantedInterest = [...s.helpWantedInterest.values()]
-      .filter((i) => i.personSlug === slug)
-      .flatMap((i) => {
-        const role = s.helpWantedRoles.get(i.roleId);
-        const project = role ? projectRef(role.projectSlug) : null;
-        return role && project ? [{ project, role: { title: role.title }, createdAt: i.createdAt }] : [];
-      })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
     const tags = [...(s.tagAssignmentsByTaggable.get(id) ?? [])]
       .map((taId) => s.tagAssignments.get(taId))
       .flatMap((ta) => {
@@ -669,7 +699,7 @@ export class ModerationService {
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-    return { memberships, updates, buzz, blogPosts, helpWantedInterest, tags, rsvps };
+    return { memberships, applications, follows, updates, buzz, blogPosts, tags, rsvps };
   }
 
   #voteView(rec: PersonEvaluation): VoteView {
@@ -691,12 +721,10 @@ export class ModerationService {
     const updates = new Map<string, number>();
     const buzz = new Map<string, number>();
     const blogPosts = new Map<string, number>();
-    const interest = new Map<string, number>();
     for (const u of this.#state.projectUpdates.values()) bump(updates, u.authorId);
     for (const b of this.#state.projectBuzz.values()) bump(buzz, b.postedById);
     for (const bp of this.#state.blogPosts.values()) bump(blogPosts, bp.authorId);
-    for (const i of this.#state.helpWantedInterest.values()) bump(interest, i.personSlug);
-    return { updates, buzz, blogPosts, interest };
+    return { updates, buzz, blogPosts };
   }
 }
 

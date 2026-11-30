@@ -14,12 +14,15 @@ export interface HelpWantedRoleResponse {
   readonly descriptionHtml: string;
   readonly commitmentHoursPerWeek: number | null;
   readonly status: string;
-  readonly filledBy: PersonAvatar | null;
+  readonly detailsUrl: string | null;
+  readonly filledBy: PersonAvatar[];
   readonly filledAt: string | null;
   readonly closedAt: string | null;
   readonly tags: { topic: TagItem[]; tech: TagItem[] };
-  readonly interestCount: number;
   readonly permissions: HelpWantedPermissions;
+  /** The caller's standing on the project, for the card's button; null when signed out. */
+  readonly viewer: { readonly state: 'follower' | 'applicant' | 'member' | null; readonly appliedForThis: boolean } | null;
+  readonly projectHasActiveAdmin: boolean;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -29,11 +32,12 @@ export function serializeHelpWantedRole(
   opts: {
     project: Project;
     postedBy: Person | null;
-    filledBy: Person | null;
+    filledBy: Person[];
     tagAssignments: TagAssignment[];
     allTags: Map<string, Tag>;
-    interestCount: number;
     permissions: HelpWantedPermissions;
+    viewer: HelpWantedRoleResponse['viewer'];
+    projectHasActiveAdmin: boolean;
   },
 ): HelpWantedRoleResponse {
   const roleTags = opts.tagAssignments
@@ -52,12 +56,14 @@ export function serializeHelpWantedRole(
     descriptionHtml: renderMarkdown(role.description).html,
     commitmentHoursPerWeek: role.commitmentHoursPerWeek ?? null,
     status: role.status,
-    filledBy: serializePersonAvatar(opts.filledBy),
+    detailsUrl: role.detailsUrl ?? null,
+    filledBy: opts.filledBy.map(serializePersonAvatar).filter((a): a is PersonAvatar => a !== null),
     filledAt: role.filledAt ?? null,
     closedAt: role.closedAt ?? null,
     tags: { topic: tagsByNamespace.topic, tech: tagsByNamespace.tech },
-    interestCount: opts.interestCount,
     permissions: opts.permissions,
+    viewer: opts.viewer,
+    projectHasActiveAdmin: opts.projectHasActiveAdmin,
     createdAt: role.createdAt,
     updatedAt: role.updatedAt,
   };

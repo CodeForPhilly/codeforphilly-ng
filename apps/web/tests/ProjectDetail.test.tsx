@@ -1,9 +1,17 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router';
 import { renderScreen, mockOk, mockPaginated } from './test-utils.js';
 import { ProjectDetail } from '../src/screens/ProjectDetail.js';
 import { AuthProvider } from '../src/hooks/useAuth.js';
+
+// Radix checkboxes measure themselves with ResizeObserver, which jsdom lacks.
+globalThis.ResizeObserver ??= class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+};
 
 const PROJECT = {
   id: 'p1',
@@ -14,15 +22,20 @@ const PROJECT = {
   overviewHtml: '<h3>Hello</h3>',
   stage: 'prototyping',
   stageProgress: 0.4,
-  maintainer: null,
+  followerCount: 0,
+  hasActiveAdmin: true,
+  viewer: null,
   memberships: [],
   openHelpWantedRoles: [],
   tags: { topic: [], tech: [{ namespace: 'tech', slug: 'react', title: 'React' }], event: [] },
   links: { usersUrl: 'https://example.com', developersUrl: null, chatChannel: 'sample' },
-  counts: { updates: 0, buzz: 0, members: 0 },
+  counts: { updates: 0, buzz: 0, members: 0, followers: 0 },
   permissions: {
     canEdit: false,
     canManageMembers: false,
+    canReviewApplications: false,
+    canFollow: false,
+    canApply: false,
     canPostUpdate: false,
     canLogBuzz: false,
     canPostHelpWanted: false,
@@ -258,29 +271,123 @@ describe('ProjectDetail', () => {
     );
   }
 
-  it('shows "Join Project" for a signed-in non-member', async () => {
-    mockSignedIn(PROJECT); // memberships: []
+  it('has no Join button for a signed-in non-member: joining is by application or an admin', async () => {
+    mockSignedIn(PROJECT); // memberships: [], viewer: null
     renderDetail();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /join project/i })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('button', { name: /leave project/i })).not.toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Sample Project', level: 1 });
+    expect(screen.queryByRole('button', { name: /join/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/you're a member/i)).not.toBeInTheDocument();
   });
 
-  it('shows "Leave project" for a member (not sole maintainer)', async () => {
+  it('shows the member row with Leave for a member, and marks admins', async () => {
     const asMember = {
       ...PROJECT,
       memberships: [
-        { id: 'm1', role: 'contributor', isMaintainer: false, joinedAt: '2026-02-01T00:00:00Z', person: { slug: 'me', fullName: 'Me Person', avatarUrl: null } },
+        { id: 'm0', projectSlug: 'sample-project', role: 'Founder', isAdmin: true, via: null, joinedAt: '2026-01-01T00:00:00Z', person: { slug: 'boss', fullName: 'Boss Person', avatarUrl: null } },
+        { id: 'm1', projectSlug: 'sample-project', role: 'contributor', isAdmin: false, via: null, joinedAt: '2026-02-01T00:00:00Z', person: { slug: 'me', fullName: 'Me Person', avatarUrl: null } },
       ],
-      counts: { ...PROJECT.counts, members: 1 },
+      viewer: { state: 'member', isAdmin: false, muted: false, application: null, reapplyAfter: null },
+      counts: { ...PROJECT.counts, members: 2 },
     } as unknown as typeof PROJECT;
     mockSignedIn(asMember);
     renderDetail();
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /leave project/i })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('button', { name: /join project/i })).not.toBeInTheDocument();
+    expect(await screen.findByText(/you're a member/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /membership options/i })).toBeInTheDocument();
+    expect(screen.getByTitle('Boss Person · Founder · Admin')).toBeInTheDocument();
+  });
+
+  it('offers Follow to a signed-in person with no record, and shows the follower count', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      followerCount: 4,
+      permissions: { ...PROJECT.permissions, canFollow: true },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    expect(screen.getByText('4 following')).toBeInTheDocument();
+  });
+
+  it('shows "Following ✓" with Mute / Unfollow to a follower', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      followerCount: 1,
+      viewer: { state: 'follower', isAdmin: false, muted: false, application: null, reapplyAfter: null },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    const button = await screen.findByRole('button', { name: /following ✓/i });
+    await userEvent.click(button);
+    expect(await screen.findByRole('menuitem', { name: 'Mute emails' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Unfollow' })).toBeInTheDocument();
+  });
+
+  it('gives a member Mute emails beside Leave project', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      viewer: { state: 'member', isAdmin: false, muted: true, application: null, reapplyAfter: null },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /membership options/i }));
+    expect(await screen.findByRole('menuitem', { name: 'Unmute emails' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Leave project' })).toBeInTheDocument();
+  });
+
+  it('offers Apply to join, which opens the form with the open needs and the visibility note', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      openHelpWantedRoles: [{ id: 'r1', title: 'Frontend dev', commitmentHoursPerWeek: 4, status: 'open', tags: { topic: [], tech: [] } }],
+      permissions: { ...PROJECT.permissions, canFollow: true, canApply: true },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: 'Apply to join' }));
+    expect(await screen.findByRole('checkbox', { name: 'Frontend dev' })).toBeInTheDocument();
+    expect(screen.getByText(/this project's admins and site staff see your application/i)).toBeInTheDocument();
+    // No need ticked and no offer: nothing to send yet.
+    expect(screen.getByRole('button', { name: 'Send application' })).toBeDisabled();
+  });
+
+  it('shows the no-active-admin message, linking /chat, in place of Apply; Follow stays', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      hasActiveAdmin: false,
+      permissions: { ...PROJECT.permissions, canFollow: true, canApply: false },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    expect(await screen.findByText(/doesn't have an active admin right now/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /talk to the organizers/i })).toHaveAttribute('href', '/chat');
+    expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply to join' })).not.toBeInTheDocument();
+  });
+
+  it('tells a follower in the re-apply wait when they can apply again', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      viewer: { state: 'follower', isAdmin: false, muted: false, application: null, reapplyAfter: '2026-12-20T00:00:00.000Z' },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    expect(await screen.findByText(/you can apply again on/i)).toBeInTheDocument();
+  });
+
+  it('shows an applicant their sent application, with View and Close my application', async () => {
+    mockSignedIn({
+      ...PROJECT,
+      viewer: {
+        state: 'applicant', isAdmin: false, muted: false, reapplyAfter: null,
+        application: { status: 'open', roles: [{ id: 'r1', title: 'Frontend dev', status: 'open' }], offer: 'I can help\nwith maps', submittedAt: '2026-11-01T00:00:00Z', visibleAt: '2026-11-01T00:00:00Z', decidedAt: null, decidedVia: null, closedBy: null, closedAt: null },
+      },
+    } as unknown as typeof PROJECT);
+    renderDetail();
+    expect(await screen.findByText(/application sent ✓/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(screen.getByText(/Frontend dev/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close my application' })).toBeInTheDocument();
+  });
+
+  it('asks a signed-out visitor to sign in to follow or apply', async () => {
+    renderDetail();
+    expect(await screen.findByRole('link', { name: /sign in to follow or apply/i })).toHaveAttribute(
+      'href',
+      '/login?return=%2Fprojects%2Fsample-project',
+    );
   });
 
   it('shows the soft-delete banner + Restore for staff viewing a deleted project', async () => {

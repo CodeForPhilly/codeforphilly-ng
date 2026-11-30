@@ -43,6 +43,7 @@ const N = {
   rolePoster: 19,
   imported: 20,
   ownProject: 21,
+  addedAnn: 22,
 };
 const BURST = 40;
 const GH_ID = 987_654;
@@ -51,13 +52,25 @@ const NOW_ISO = new Date().toISOString();
 const ROLE_ID = fid(700);
 const AVATAR = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 
-const membership = (n: number, projectSlug: string, personSlug: string, isMaintainer = false): Rec => ({
+const membership = (n: number, projectSlug: string, personSlug: string, isAdmin = false, via = 'legacy'): Rec => ({
   id: fid(n),
   projectSlug,
   personSlug,
-  role: isMaintainer ? 'Maintainer' : 'Member',
-  isMaintainer,
+  state: 'member',
+  isAdmin,
+  role: isAdmin ? 'Admin' : 'Member',
+  via,
+  followedAt: minutesAgo(1),
   joinedAt: minutesAgo(1),
+  createdAt: minutesAgo(1),
+  updatedAt: minutesAgo(1),
+});
+const follow = (n: number, projectSlug: string, personSlug: string): Rec => ({
+  id: fid(n),
+  projectSlug,
+  personSlug,
+  state: 'follower',
+  followedAt: minutesAgo(1),
   createdAt: minutesAgo(1),
   updatedAt: minutesAgo(1),
 });
@@ -68,7 +81,6 @@ const project = (n: number, slug: string, creator: number, over: Rec = {}): Rec 
   summary: `Summary of ${slug}`,
   stage: 'commenting',
   createdById: fid(creator),
-  maintainerId: fid(creator),
   createdAt: daysAgo(30),
   updatedAt: daysAgo(30),
   ...over,
@@ -109,6 +121,7 @@ describe('agent purge', () => {
           personRecord(N.rolePoster, 'role-poster', { createdAt: daysAgo(1), ...bio }),
           personRecord(N.imported, 'imported', { createdAt: daysAgo(1), legacyId: 1234, ...bio }),
           personRecord(N.ownProject, 'own-project', { createdAt: daysAgo(1) }),
+          personRecord(N.addedAnn, 'added-ann', { createdAt: daysAgo(1), ...bio }),
           ...Array.from({ length: 6 }, (_, i) => personRecord(BURST + i, `burst-${i}`, { createdAt: minutesAgo(5), ...bio })),
         ],
         projects: [
@@ -119,7 +132,10 @@ describe('agent purge', () => {
         'project-memberships': [
           membership(600, 'real-project', 'maintainer-mae', true),
           membership(601, 'real-project', 'helper-hal'),
-          membership(602, 'real-project', 'site-name'),
+          // A spam account following a real project: no one else's judgment.
+          follow(602, 'real-project', 'site-name'),
+          // An admin chose this member: a purge would overrule them.
+          membership(608, 'real-project', 'added-ann', false, 'added'),
           membership(603, 'shared-proj', 'shared-creator', true),
           membership(604, 'shared-proj', 'helper-hal'),
           membership(605, 'real-project', 'co-maintainer', true),
@@ -363,7 +379,7 @@ describe('agent purge', () => {
     });
   });
 
-  describe('case 2: a site name that self-joined a real project', () => {
+  describe('case 2: a site name that followed a real project', () => {
     it('purges them and their own records; the project and everyone else stay', async () => {
       const res = await purge('site-name', {
         reason: 'Site name as member name; bio advertises a streaming service.',
@@ -375,7 +391,7 @@ describe('agent purge', () => {
       expect(state.personIdBySlug.has('site-name')).toBe(false);
       expect(state.projectIdBySlug.has('real-project')).toBe(true);
       const left = [...(state.membershipsByProject.get('real-project') ?? [])].map((m) => state.projectMemberships.get(m)!.personSlug).sort();
-      expect(left).toEqual(['co-maintainer', 'helper-hal', 'maintainer-mae', 'role-poster']);
+      expect(left).toEqual(['added-ann', 'co-maintainer', 'helper-hal', 'maintainer-mae', 'role-poster']);
       expect(state.updateByProjectAndNumber.has('real-project:1')).toBe(true);
       expect(state.updateByProjectAndNumber.has('real-project:2')).toBe(false);
       const msg = await env.git('log', '-1', '--format=%B');
@@ -429,9 +445,10 @@ describe('agent purge', () => {
       await refused('slacker', payload, 409, 'established_member');
     });
 
-    it('rule 6: created a project someone else joined, or maintains one with other members (409 shared_project)', async () => {
+    it('rule 6: created a project someone else joined, admins one with other members, or was chosen by an admin (409 shared_project)', async () => {
       await refused('shared-creator', payload, 409, 'shared_project');
       await refused('co-maintainer', payload, 409, 'shared_project');
+      await refused('added-ann', payload, 409, 'shared_project');
     });
 
     it('evidence that is empty or not theirs (422 evidence_invalid)', async () => {

@@ -20,15 +20,11 @@ Only `people` and `projects` have soft-delete (`deletedAt`).
 PUBLIC (gitsheets) ─────────────────────────────────────────────────────
 
 Person ──*── ProjectMembership ──*── Project
-   │            │ role                 │
-   │            │ joinedAt             │
-   │            │ isMaintainer        │
-   │                                   │
-   └── owns ──────────────────────────┴── Project.maintainerId (denormalized)
-                                          ProjectUpdate (one-to-many, authored by Person)
-                                          ProjectBuzz (one-to-many, posted by Person)
-                                          HelpWantedRole (one-to-many)
-                                          HelpWantedInterestExpression (one-to-many)
+                │ state: follower | applicant | member
+                │ isAdmin (members only)    ProjectUpdate (one-to-many, authored by Person)
+                │ role, via, joinedAt       ProjectBuzz (one-to-many, posted by Person)
+                │ application (embedded)    HelpWantedRole (one-to-many; "needs")
+                └── application.roleIds ──▶ HelpWantedRole
 
 BlogPost ──── authored-by ──── Person      (0:1; staff-authored long-form posts)
 
@@ -48,7 +44,7 @@ SlugHistory ── points at any renamed entity by (entityType, oldSlug)
 
 PRIVATE (S3-compatible bucket) ─────────────────────────────────────────
 
-Person.id ──── PrivateProfile             (1:1; email, newsletter prefs)
+Person.id ──── PrivateProfile             (1:1; email, newsletter prefs, linked Slack user)
           └── LegacyPasswordCredential   (0:1; from laddr import, drains to zero)
 
 The audit log for public data is the commit log itself — see
@@ -74,7 +70,7 @@ The user/member of the brigade. Replaces laddr's `Emergence\People\Person`. Stor
 | lastName | string nullable | |
 | bio | string nullable | markdown |
 | avatarKey | string nullable | gitsheets attachment key (e.g., `people/<slug>/avatar.jpg`). If absent, fall back to a generic-avatar placeholder (no email-based gravatar — emails aren't in the public record). |
-| slackHandle | string nullable | Slack username (without `@`) for contact + help-wanted Slack DM delivery. Self-edited; not verified. |
+| slackHandle | string nullable | Slack username (without `@`), shown for contact. Self-edited; not verified, so never used to route anything — the verified link is `PrivateProfile.slack` ([api/slack-link.md](api/slack-link.md)). |
 | accountLevel | enum | `user` \| `staff` \| `administrator`. Default `user`. See [behaviors/authorization.md](behaviors/authorization.md). |
 | githubUserId | int nullable | GitHub's numeric user ID (stable across renames). Set when the Person links a GitHub identity — see [behaviors/account-migration.md](behaviors/account-migration.md). |
 | githubLogin | string nullable | GitHub username (mutable on GitHub's side; updated on every login). |
@@ -124,6 +120,7 @@ The sensitive complement to a Person. Stored in the **private store** (S3-compat
 | email | string | the user's most-recent GitHub-verified primary email. Refreshed on every OAuth login. Lowercased for canonical form. |
 | emailRefreshedAt | iso8601 | when `email` was last refreshed from GitHub |
 | newsletter | object nullable | newsletter subscription state (see below) |
+| slack | object nullable | the verified link to a Slack user: `{ teamId, userId, linkedAt }`. Set and cleared only by [api/slack-link.md](api/slack-link.md). |
 | updatedAt | iso8601 | |
 
 The `newsletter` sub-object:
@@ -144,12 +141,14 @@ The `newsletter` sub-object:
 
 - `byEmail: Map<lowerEmail, personId>` — for laddr-migration claim flow and "find candidate when GitHub gives us a verified email"
 - `byUnsubscribeToken: Map<token, personId>` — for newsletter unsubscribe handler
+- `bySlackUserId: Map<teamId:userId, personId>` — resolves the Slack user an agent names ([api/agent-applications.md](api/agent-applications.md))
 
 **Uniqueness:**
 
 - `personId` (one profile per Person)
 - `email` (case-insensitive) — enforced; if a GitHub OAuth login surfaces an email that matches an _unlinked_ legacy Person, the account-claim flow kicks in instead of letting the email collide.
 - `unsubscribeToken`
+- `slack.userId` within `slack.teamId` — one site account per Slack user
 
 ## Newsletter sends _(deferred from v1)_
 
@@ -214,7 +213,7 @@ is (its hash is private — [private-storage.md](behaviors/private-storage.md)).
 | id | uuid | |
 | personSlug | string | the agent account. Follows renames like other slug references. |
 | label | string | 1–80 chars; what and where (e.g. "ops bot, host vm-1") |
-| scopes | string[] | from `moderation:read`, `moderation:vote`, `moderation:purge`; `moderation:purge` requires `moderation:read` |
+| scopes | string[] | from the scope table in [api/agents.md → Grants](api/agents.md#grants): `moderation:read`, `moderation:vote`, `moderation:purge`, `slack:link`, `projects:applications:read`, `projects:applications:decide`; `moderation:purge` requires `moderation:read`, `projects:applications:decide` requires `projects:applications:read` and `slack:link` |
 | createdAt | iso8601 | |
 | createdBySlug | string | the administrator who minted it |
 | expiresAt | iso8601 | at most 180 days after `createdAt` |
@@ -298,8 +297,7 @@ question.
 | summary | string nullable | short tagline shown on cards; ≤ 280 chars. NEW — laddr derived this from the README first line. We split it out. |
 | overview | string nullable | long-form project description in markdown. Renamed from laddr's `README` because it is _not_ the same thing as the project's GitHub README — see [deferred.md](deferred.md#cached-github-readme-on-project-pages) for the planned cached-github-readme alongside. |
 | stage | enum | `commenting` \| `bootstrapping` \| `prototyping` \| `testing` \| `maintaining` \| `drifting` \| `hibernating`. Default `commenting`. See [behaviors/project-stages.md](behaviors/project-stages.md). |
-| maintainerId | uuid nullable | references people.id |
-| createdById | uuid nullable | references people.id — who created the project on the site; set once on create, never changed (a maintainer change leaves it alone). Absent on projects imported from laddr. Purge uses it ([person-lifecycle.md](behaviors/person-lifecycle.md#purge-cascading-hard-delete-admin-only)). |
+| createdById | uuid nullable | references people.id — who created the project on the site; set once on create, never changed (admin changes leave it alone). Absent on projects imported from laddr. Purge uses it ([person-lifecycle.md](behaviors/person-lifecycle.md#purge-cascading-hard-delete-admin-only)). |
 | usersUrl | string nullable | public-facing site for the project |
 | developersUrl | string nullable | repo URL |
 | chatChannel | string nullable | slack channel name, stored without `#` |
@@ -324,32 +322,69 @@ question.
 - `featuredProjectIds: Set<id>`
 - `projectsByStage: Map<stage, Set<id>>` — for stage filter + facets
 
+A project has no maintainer field. Who runs it is the set of its members with `isAdmin = true` ([behaviors/project-membership.md](behaviors/project-membership.md)); laddr's `MaintainerID` and the earlier `maintainerId` were migrated into that flag.
+
 **Uniqueness:** `slug`, `legacyId` (when present).
 
 ## ProjectMembership
 
-Join record between Person and Project. Was laddr's `project_members`.
+A person's one relationship to a project: following it, applying to it, or on it. Was laddr's `project_members` (members only). The states, transitions and who may make each one are in [behaviors/project-membership.md](behaviors/project-membership.md).
 
 **Sheet:** `project-memberships`
 **Path template:** `project-memberships/${projectSlug}/${personSlug}.toml`
 
-The composite path makes "list members of project X" a single directory traversal.
+The composite path makes "everyone related to project X" a single directory traversal. The record lives in the public data repo in every state, applications included; the **site** shows only members publicly (followers and applicants as a count; applicants in full to the project's admins and staff).
 
 | Field | Type | Notes |
 | ------- | ------ | ------- |
 | id | uuid | |
 | projectSlug | string | references `projects.slug`; path field |
 | personSlug | string | references `people.slug`; path field |
-| role | string nullable | freeform. Examples: "Founder", "Designer", "Backend Engineer". |
-| isMaintainer | bool | denormalizes `Project.maintainerId` resolving to this member. Update both within the same gitsheets commit when changing the maintainer. |
-| joinedAt | iso8601 | |
+| state | enum | `follower` \| `applicant` \| `member` |
+| isAdmin | bool | project admin. Default `false`; `true` only when `state = member`. Any number per project. |
+| role | string nullable | freeform public label, members only. Examples: "Founder", "Designer", "Backend Engineer". ≤ 80 chars. |
+| via | enum nullable | how the person became a member: `created` (founded the project) \| `added` (by an admin or staff) \| `application` (accepted) \| `legacy` (migrated). Set when `state` becomes `member`; cleared on leave. |
+| muted | bool | default `false`. The person turned off this project's follower email. |
+| followedAt | iso8601 | when the record was created (every state follows). |
+| joinedAt | iso8601 nullable | when the person became a member; absent unless `state = member`. |
+| application | table nullable | the person's latest application to the project, kept after it is decided (see below). Absent if they never applied. |
 | createdAt | iso8601 | |
 | updatedAt | iso8601 | |
+
+The `application` table:
+
+| Field | Type | Notes |
+| ------- | ------ | ------- |
+| status | enum | `open` \| `accepted` \| `closed` — the vocabulary of needs |
+| roleIds | uuid[] | the needs (help-wanted role ids) the applicant selected; may be empty |
+| offer | string nullable | plain text, 1–1,500 chars; required when `roleIds` is empty |
+| submittedAt | iso8601 | |
+| visibleAt | iso8601 | when admins may see it and are notified: `submittedAt`, or the applicant's `createdAt + 24h` if later ([new-account hold](behaviors/project-membership.md#new-account-hold)) |
+| notifiedAt | iso8601 nullable | when admins were emailed about it (at most once) |
+| remindedAt | iso8601 nullable | when the 14-day reminder went to admins |
+| decidedById | uuid nullable | references people.id — the project admin or staff member who accepted or closed it; absent when the applicant or the site closed it |
+| decidedAt | iso8601 nullable | |
+| decidedVia | enum nullable | `site` \| `agent` — `agent` when an agent recorded the decision on the admin's behalf ([api/agent-applications.md](api/agent-applications.md)) |
+| agentGrantId | uuid nullable | the grant, when `decidedVia = agent` |
+| closedBy | enum nullable | `admin` \| `applicant` \| `site`; set when `status = closed` |
+| closedAt | iso8601 nullable | set when `status = closed` |
+
+A closing note an admin writes is emailed and **never stored**. No field holds an email address or any other private detail.
+
+**Validators:**
+
+- `isAdmin = true` only when `state = member`
+- `role`, `via`, `joinedAt` present only when `state = member` (`via` and `joinedAt` required then)
+- `state = applicant` iff `application.status = open`
+- `application.offer` present when `application.roleIds` is empty
+- `closedBy` and `closedAt` present iff `application.status = closed`; `decidedById` present when `status = accepted` or `closedBy = admin`
 
 **Secondary in-memory indices:**
 
 - `membershipsByPerson: Map<personSlug, Set<membershipId>>` — for "my projects"
 - `membershipsByProject: Map<projectSlug, Set<membershipId>>` — already implicit in path template
+- `adminsByProject: Map<projectSlug, Set<personSlug>>` — authorization and the active-admin check
+- `openApplications: sorted by application.visibleAt` — the reminder and close-for-age sweep, and the agent feed
 
 **Uniqueness:** `(projectSlug, personSlug)`.
 
@@ -495,7 +530,7 @@ This composite path makes "things with tag X" a single directory traversal in th
 
 ## HelpWantedRole _(new — not in laddr)_
 
-A specific volunteer "ask" a maintainer posts on their project. See [behaviors/help-wanted-roles.md](behaviors/help-wanted-roles.md) for the rule set.
+A specific volunteer "ask" — a **need** — a project admin posts on their project. See [behaviors/help-wanted-roles.md](behaviors/help-wanted-roles.md) for the rule set.
 
 **Sheet:** `help-wanted-roles`
 **Path template:** `help-wanted-roles/${projectSlug}/${id}.toml`
@@ -511,7 +546,8 @@ The `id` is used as the filename (rather than a derived slug) because role title
 | description | string | markdown. Required. |
 | commitmentHoursPerWeek | int nullable | rough estimate. 0 = flexible/unspecified. |
 | status | enum | `open` \| `filled` \| `closed`. Default `open`. |
-| filledById | uuid nullable | references people.id. Set when status moves to `filled`. |
+| detailsUrl | string nullable | HTTPS link to task-level detail (a GitHub issue, label or doc). |
+| filledByIds | uuid[] | references people.id. The people who filled the need; may be empty (filled without attribution) and may hold several. |
 | filledAt | iso8601 nullable | |
 | closedAt | iso8601 nullable | |
 | createdAt | iso8601 | |
@@ -521,25 +557,6 @@ The `id` is used as the filename (rather than a derived slug) because role title
 
 - `helpWantedByProject: Map<projectSlug, Set<roleId>>` — implicit in path template
 - `openHelpWanted: Set<roleId>` — for the `/help-wanted` global browse and the `?helpWanted=true` project filter
-
-## HelpWantedInterestExpression
-
-Tracks who has expressed interest in which role.
-
-**Sheet:** `help-wanted-interest`
-**Path template:** `help-wanted-interest/${roleId}/${personSlug}.toml`
-
-| Field | Type | Notes |
-| ------- | ------ | ------- |
-| id | uuid | |
-| roleId | uuid | references help-wanted-roles.id; path field (roles are keyed by id) |
-| personSlug | string | references `people.slug`; path field |
-| message | string nullable | ≤ 2,000 chars plain text. Included verbatim in the notification email/DM. |
-| createdAt | iso8601 | |
-
-Used for the 30-day per-person-per-role rate cap on `POST /express-interest` (see [api/projects-help-wanted.md](api/projects-help-wanted.md)). The composite path makes the rate-cap check a path-exists test.
-
-**Uniqueness:** `(roleId, personSlug)` _within the trailing 30 days_ — enforced by the API (read the existing record if any, check `createdAt`, accept-or-reject).
 
 ## Event _(new — replaces Meetup.com)_
 
@@ -690,7 +707,6 @@ See [behaviors/storage.md](behaviors/storage.md#commits-are-the-audit-log) for t
 
 | From | To | Cardinality | Field |
 | ------ | ---- | -----------: | ---- |
-| Project | Person | many-to-one (maintainer) | `Project.maintainerId` |
 | ProjectMembership | Project | many-to-one | `ProjectMembership.projectSlug` |
 | ProjectMembership | Person | many-to-one | `ProjectMembership.personSlug` |
 | ProjectUpdate | Project | many-to-one | `ProjectUpdate.projectSlug` |
@@ -699,9 +715,9 @@ See [behaviors/storage.md](behaviors/storage.md#commits-are-the-audit-log) for t
 | ProjectBuzz | Person | many-to-one (postedBy) | `ProjectBuzz.postedById` |
 | BlogPost | Person | many-to-one (author) | `BlogPost.authorId` |
 | HelpWantedRole | Project | many-to-one | `HelpWantedRole.projectSlug` |
-| HelpWantedRole | Person | many-to-one (postedBy / filledBy) | `HelpWantedRole.postedById`, `filledById` |
-| HelpWantedInterestExpression | HelpWantedRole | many-to-one | `roleId` |
-| HelpWantedInterestExpression | Person | many-to-one | `personSlug` |
+| HelpWantedRole | Person | many-to-one (postedBy); many-to-many (filledBy) | `HelpWantedRole.postedById`, `filledByIds` |
+| ProjectMembership | HelpWantedRole | many-to-many (selected needs) | `ProjectMembership.application.roleIds` |
+| ProjectMembership | Person | many-to-one (decided by) | `ProjectMembership.application.decidedById` |
 | TagAssignment | Tag | many-to-one | `tagId` |
 | TagAssignment | Project \| Person \| HelpWantedRole \| BlogPost | polymorphic | `taggableType + taggableId` |
 | Event | Person | many-to-one (createdBy) | `Event.createdById` |
@@ -721,9 +737,9 @@ Cascading deletes are not enforced by gitsheets; the API's mutation services del
 | `projects.Title` | `projects.title` |
 | `projects.README` | `projects.overview` (renamed: GitHub READMEs are a different thing; see [deferred.md](deferred.md#cached-github-readme-on-project-pages)) |
 | `projects.Stage` (TitleCase) | `projects.stage` (lowercase) |
-| `projects.MaintainerID` | `projects.maintainerId` |
+| `projects.MaintainerID` | `ProjectMembership.isAdmin = true` on that person's membership (migrated; see [behaviors/project-membership.md](behaviors/project-membership.md#migration-from-single-maintainers)) |
 | `projects.UsersUrl` / `DevelopersUrl` / `ChatChannel` | `projects.usersUrl` / `developersUrl` / `chatChannel` |
-| `project_members` | `project-memberships` sheet |
+| `project_members` | `project-memberships` sheet, `state = member` |
 | `project_updates.Number` | `ProjectUpdate.number` |
 | `project_buzz.Headline` / `URL` / `Published` / `Summary` / `ImageID` | `ProjectBuzz.headline` / `url` / `publishedAt` / `summary` / `imageKey` |
 | `tags.Handle` (e.g., `topic.transit`) | `tags.namespace = 'topic'`, `tags.slug = 'transit'` |

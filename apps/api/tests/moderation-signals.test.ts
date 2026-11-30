@@ -51,7 +51,7 @@ function profile(personId: string, extra: Partial<PrivateProfile> = {}): Private
   };
 }
 
-const NO_FOOTPRINT = { memberships: 0, updates: 0, buzz: 0, blogPosts: 0, helpWantedInterest: 0, tags: 0, rsvps: 0 };
+const NO_FOOTPRINT = { memberships: 0, applications: 0, follows: 0, updates: 0, buzz: 0, blogPosts: 0, tags: 0, rsvps: 0 };
 
 describe('emailMatchesName', () => {
   it('matches when the local part contains a name token', () => {

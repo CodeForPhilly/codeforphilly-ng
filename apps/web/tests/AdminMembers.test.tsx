@@ -18,7 +18,6 @@ const NO_FOOTPRINT: MemberRow['footprint'] = {
   updates: 0,
   buzz: 0,
   blogPosts: 0,
-  helpWantedInterest: 0,
   tags: 0,
   rsvps: 0,
 };
@@ -54,7 +53,7 @@ function makeRow(over: Partial<MemberRow> = {}): MemberRow {
 function makeDetail(rsvps: MemberDetail['footprint']['rsvps']): MemberDetail {
   return {
     person: { slug: 'quiet-volunteer', fullName: 'Quiet Volunteer', bioHtml: '' } as unknown as MemberDetail['person'],
-    footprint: { memberships: [], updates: [], buzz: [], blogPosts: [], helpWantedInterest: [], tags: [], rsvps },
+    footprint: { memberships: [], updates: [], buzz: [], blogPosts: [], tags: [], rsvps },
     votes: [],
     earlierVotes: [],
     earlierPurges: [],

@@ -32,12 +32,12 @@ export function ProjectCard({ project }: ProjectCardProps) {
       {project.members.length > 0 && (
         <div className="flex items-center -space-x-2 mb-3">
           {project.members.slice(0, 8).map((m) => {
-            const isMaintainer = m.slug === project.maintainer?.slug;
+            const isAdmin = project.admins.some((a) => a.slug !== null && a.slug === m.slug);
             return (
               // No title here: PersonAvatar already emits the member's name,
               // so this produced two identical tooltips stacked.
               <div key={m.slug} className="ring-2 ring-card rounded-full">
-                <PersonAvatar person={m} size={isMaintainer ? 36 : 28} />
+                <PersonAvatar person={m} size={isAdmin ? 36 : 28} />
               </div>
             );
           })}

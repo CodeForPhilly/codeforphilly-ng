@@ -6,11 +6,11 @@
  *   PATCH  /api/projects/:slug
  *   DELETE /api/projects/:slug
  *   POST   /api/projects/:slug/restore
- *   POST   /api/projects/:slug/change-maintainer
+ *   POST   /api/projects/:slug/change-maintainer   (410: removed)
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ok, paginated } from '../lib/response.js';
-import { ApiNotFoundError, ApiValidationError } from '../lib/errors.js';
+import { ApiNotFoundError, ApiValidationError, GoneError } from '../lib/errors.js';
 import { getCallerSession } from '../services/permissions.js';
 import { buildTransactionOptions } from '../store/commit-meta.js';
 import type { CreateProjectInput, UpdateProjectInput } from '../services/project.write.js';
@@ -30,6 +30,7 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
             stage: { type: 'string' },
             stageIn: { type: 'string' },
             tag: { type: 'array', items: { type: 'string' } },
+            admin: { type: 'string' },
             maintainer: { type: 'string' },
             memberSlug: { type: 'string' },
             helpWanted: { type: 'boolean' },
@@ -51,7 +52,8 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
         stage: q['stage'] as string | undefined,
         stageIn: q['stageIn'] ? String(q['stageIn']).split(',') : undefined,
         tag: q['tag'] as string[] | undefined,
-        maintainer: q['maintainer'] as string | undefined,
+        // `maintainer` stays as an alias so old links keep working (specs/api/projects.md).
+        admin: (q['admin'] ?? q['maintainer']) as string | undefined,
         memberSlug: q['memberSlug'] as string | undefined,
         helpWanted: q['helpWanted'] as boolean | undefined,
         featured: q['featured'] as boolean | undefined,
@@ -121,7 +123,7 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
       const { slug } = request.params as { slug: string };
       const caller = getCallerSession(request);
 
-      const project = fastify.services.projects.get(slug, caller);
+      const project = await fastify.services.projects.get(slug, caller);
       if (!project) {
         throw new ApiNotFoundError(`Project '${slug}' not found`);
       }
@@ -150,7 +152,7 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
     reply.code(201);
-    return ok(fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
+    return ok(await fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
   });
 
   // PATCH /api/projects/:slug
@@ -175,7 +177,7 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
       async (tx) => fastify.services.projectsWrite.update(tx, slug, input, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
+    return ok(await fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
   });
 
   // DELETE /api/projects/:slug
@@ -221,41 +223,23 @@ export async function projectRoutes(fastify: FastifyInstance): Promise<void> {
       async (tx) => fastify.services.projectsWrite.restore(tx, slug, request.session),
     );
     result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
+    return ok(await fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
   });
 
-  // POST /api/projects/:slug/change-maintainer
+  // POST /api/projects/:slug/change-maintainer — removed: a project has any
+  // number of admins, managed through PATCH …/members/:personSlug
+  // (specs/api/projects.md → Admins). Answers 410 for one release; remove
+  // this handler in the release after next, so the path 404s.
   fastify.post('/api/projects/:slug/change-maintainer', {
     schema: {
       tags: ['projects'],
-      summary: 'Transfer maintainer to another member',
+      summary: 'Removed: make admins through PATCH …/members/:personSlug',
       params: { type: 'object', properties: { slug: { type: 'string' } }, required: ['slug'] },
-      body: {
-        type: 'object',
-        properties: { personSlug: { type: 'string' } },
-        required: ['personSlug'],
-      },
     },
-  }, async (request) => {
-    const { slug } = request.params as { slug: string };
-    const { personSlug } = request.body as { personSlug: string };
-    if (!personSlug) {
-      throw new ApiValidationError('personSlug required', { personSlug: 'required' });
-    }
-    const result = await fastify.store.transact(
-      buildTransactionOptions({
-        request,
-        action: 'project.change-maintainer',
-        subjectType: 'project',
-        subjectSlug: slug,
-        responseCode: 200,
-        extraTrailers: { 'New-Maintainer-Slug': personSlug },
-      }),
-      async (tx) =>
-        fastify.services.projectsWrite.changeMaintainer(tx, slug, personSlug, request.session),
+  }, async () => {
+    throw new GoneError(
+      'A project has no single maintainer any more; make admins with PATCH /api/projects/:slug/members/:personSlug',
     );
-    result.value.stateApply.apply(fastify.inMemoryState, fastify.fts);
-    return ok(fastify.services.projects.get(result.value.project.slug, getCallerSession(request)));
   });
 }
 

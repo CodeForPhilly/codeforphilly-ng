@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BlogPostSchema,
-  HelpWantedInterestExpressionSchema,
   HelpWantedRoleSchema,
   LegacyPasswordCredentialSchema,
   PersonSchema,
@@ -137,29 +136,54 @@ describe('ProjectSchema', () => {
 });
 
 describe('ProjectMembershipSchema', () => {
-  it('accepts a valid membership', () => {
-    const result = ProjectMembershipSchema.safeParse({
-      id: uuid,
-      projectSlug: 'transit-app',
-      personSlug: 'janedoe',
-      isMaintainer: false,
-      joinedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(result.success).toBe(true);
+  const base = {
+    id: uuid,
+    projectSlug: 'transit-app',
+    personSlug: 'janedoe',
+    followedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const member = { ...base, state: 'member', via: 'added', joinedAt: now };
+
+  it('accepts a follower, a member and an admin', () => {
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower' }).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse(member).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse({ ...member, isAdmin: true, role: 'Founder' }).success).toBe(true);
   });
 
   it('rejects missing projectSlug', () => {
-    const result = ProjectMembershipSchema.safeParse({
-      id: uuid,
-      personSlug: 'janedoe',
-      isMaintainer: false,
-      joinedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    });
-    expect(result.success).toBe(false);
+    const rest: Record<string, unknown> = { ...member };
+    delete rest['projectSlug'];
+    expect(ProjectMembershipSchema.safeParse(rest).success).toBe(false);
+  });
+
+  it('allows isAdmin, role, via and joinedAt only on members', () => {
+    for (const extra of [{ isAdmin: true }, { role: 'Designer' }, { via: 'added' }, { joinedAt: now }]) {
+      expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', ...extra }).success).toBe(false);
+    }
+    expect(ProjectMembershipSchema.safeParse({ ...member, via: null }).success).toBe(false);
+    expect(ProjectMembershipSchema.safeParse({ ...member, joinedAt: null }).success).toBe(false);
+  });
+
+  it('ties state = applicant to an open application', () => {
+    const open = { status: 'open', roleIds: [], offer: 'I can help', submittedAt: now, visibleAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant', application: open }).success).toBe(true);
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant' }).success).toBe(false);
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: open }).success).toBe(false);
+  });
+
+  it('requires an offer when no need is selected, and the close and decision fields', () => {
+    const app = { status: 'open', roleIds: [], submittedAt: now, visibleAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'applicant', application: app }).success).toBe(false);
+    const closed = { ...app, offer: 'x', status: 'closed', closedBy: 'admin', closedAt: now };
+    expect(ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: closed }).success).toBe(false);
+    expect(
+      ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: { ...closed, decidedById: uuid } }).success,
+    ).toBe(true);
+    expect(
+      ProjectMembershipSchema.safeParse({ ...base, state: 'follower', application: { ...closed, closedAt: null } }).success,
+    ).toBe(false);
   });
 });
 
@@ -354,6 +378,14 @@ describe('HelpWantedRoleSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('fills by several members and takes an https details link', () => {
+    const base = { id: uuid, projectSlug: 'transit-app', postedById: uuid2, title: 'Dev', description: 'D', createdAt: now, updatedAt: now };
+    const r = HelpWantedRoleSchema.parse({ ...base, status: 'open', filledByIds: [uuid, uuid2], detailsUrl: 'https://example.org/issues' });
+    expect(r.filledByIds).toEqual([uuid, uuid2]);
+    expect(HelpWantedRoleSchema.parse(base).filledByIds).toEqual([]);
+    expect(HelpWantedRoleSchema.safeParse({ ...base, detailsUrl: 'http://example.org' }).success).toBe(false);
+  });
+
   it('rejects title exceeding 120 chars', () => {
     const result = HelpWantedRoleSchema.safeParse({
       id: uuid,
@@ -364,29 +396,6 @@ describe('HelpWantedRoleSchema', () => {
       status: 'open',
       createdAt: now,
       updatedAt: now,
-    });
-    expect(result.success).toBe(false);
-  });
-});
-
-describe('HelpWantedInterestExpressionSchema', () => {
-  it('accepts a valid interest expression', () => {
-    const result = HelpWantedInterestExpressionSchema.safeParse({
-      id: uuid,
-      roleId: uuid,
-      personSlug: 'janedoe',
-      createdAt: now,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects message exceeding 2000 chars', () => {
-    const result = HelpWantedInterestExpressionSchema.safeParse({
-      id: uuid,
-      roleId: uuid,
-      personSlug: 'janedoe',
-      message: 'x'.repeat(2001),
-      createdAt: now,
     });
     expect(result.success).toBe(false);
   });

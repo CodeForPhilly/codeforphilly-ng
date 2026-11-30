@@ -10,11 +10,10 @@ See [data-model.md](../data-model.md#project) for the entity shape, [behaviors/p
 | --- | --- | --- | --- |
 | `GET` | `/api/projects` | public | List/browse projects with filters and sort. |
 | `GET` | `/api/projects/:slug` | public | Fetch a single project. |
-| `POST` | `/api/projects` | user | Create a new project (caller becomes maintainer). |
-| `PATCH` | `/api/projects/:slug` | maintainer \| staff | Update fields. |
+| `POST` | `/api/projects` | user | Create a new project (caller becomes its first admin). |
+| `PATCH` | `/api/projects/:slug` | project-admin \| staff | Update fields. |
 | `DELETE` | `/api/projects/:slug` | staff | Soft-delete a project. |
 | `POST` | `/api/projects/:slug/restore` | staff | Undo a soft-delete. |
-| `POST` | `/api/projects/:slug/change-maintainer` | maintainer \| staff | Reassign the maintainer to another existing member. |
 
 ## GET /api/projects
 
@@ -26,8 +25,8 @@ See [data-model.md](../data-model.md#project) for the entity shape, [behaviors/p
 | `stage` | enum | `commenting` \| `bootstrapping` \| `prototyping` \| `testing` \| `maintaining` \| `drifting` \| `hibernating` |
 | `stageIn` | csv-of-enum | Multi-value filter. |
 | `tag` | string | Tag handle in `<namespace>.<slug>` form (e.g., `tech.flutter`). Repeatable; **OR within namespace, AND across namespaces.** `?tag=topic.transit&tag=topic.mapping&tag=tech.python` returns projects that are tagged `(topic.transit OR topic.mapping) AND tech.python`. Matches the conventional faceted-search behavior — within a facet group users widen, across groups they narrow. |
-| `maintainer` | string | Person slug. |
-| `memberSlug` | string | Person slug — returns projects where this person is in `project-memberships`. |
+| `admin` | string | Person slug — projects where this person is a member with `isAdmin = true`. `maintainer` is accepted as an alias so old links keep working. |
+| `memberSlug` | string | Person slug — projects where this person has a `state = member` record. |
 | `helpWanted` | bool | If `true`, only projects with at least one `helpWantedRoles.status = 'open'`. |
 | `featured` | bool | If `true`, only projects with `featured = true`. Used by the home page. |
 | `sort` | sort spec | Default `-updatedAt`, except that a request with `q` and no `sort` lists in relevance order. Allowed keys: `createdAt`, `updatedAt`, `title`, `stage` (stage ordered by `project-stages.md` rank), `activity` — the project's most recent sign of life: the latest of an RSVP naming it (`updatedAt`), a project update (`createdAt`), or a buzz item logged (`createdAt`, not the article's `publishedAt`). Projects with no activity sort after every project that has some, in either direction, then by `-updatedAt`. Used by the home page to top up "Join a Project". |
@@ -76,9 +75,9 @@ The summary shape used in lists; smaller than the detail response.
   "summary": "Realtime community events without Facebook.",
   "stage": "testing",
   "overviewExcerpt": "SquadQuest is a different kind of civic technology...",  // <= 600 chars, plain text (markdown stripped)
-  "maintainer": { "slug": "chris", "fullName": "Chris Alfano", "avatarUrl": "..." } | null,
-  "memberCount": 5,
-  "members": [PersonAvatar, ...],                                            // first 10 by role then alpha
+  "admins": [PersonAvatar, ...],                                             // members with isAdmin, by joinedAt
+  "memberCount": 5,                                                          // state = member only
+  "members": [PersonAvatar, ...],                                            // first 10: admins first, then role, then alpha
   "links": {
     "usersUrl": "https://squadquest.app",
     "developersUrl": "https://github.com/SquadQuest/SquadQuest",
@@ -115,15 +114,26 @@ Fetches a single project by slug.
   "overviewHtml": "<h2>Markdown source ...",   // sanitized HTML rendered server-side
   "stage": "testing",
   "stageProgress": 0.5,                       // derived; see project-stages.md
-  "maintainer": Person | null,
-  "memberships": [ProjectMembership, ...],    // includes all members
+  "memberships": [ProjectMembership, ...],    // state = member only, admins first
+  "followerCount": 12,                        // records in state follower or applicant
+  "hasActiveAdmin": true,                     // see project-membership.md → Applying
+  "viewer": {                                 // the caller's own record; null when signed out or none
+    "state": "follower",                      // follower | applicant | member
+    "isAdmin": false,
+    "muted": false,
+    "application": Application | null,        // projects-applications.md, without decidedBy
+    "reapplyAfter": null                      // set while the re-apply wait runs
+  } | null,
   "openHelpWantedRoles": [HelpWantedRole, ...],
   "tags": { "topic": [Tag, ...], "tech": [Tag, ...], "event": [Tag, ...] },
   "links": { "usersUrl": "...", "developersUrl": "...", "chatChannel": "..." },
-  "counts": { "updates": 12, "buzz": 3, "members": 5 },
+  "counts": { "updates": 12, "buzz": 3, "members": 5, "followers": 12, "openApplications": 2 },
   "permissions": {
     "canEdit": true,
     "canManageMembers": false,
+    "canReviewApplications": false,
+    "canFollow": true,
+    "canApply": true,
     "canPostUpdate": true,
     "canLogBuzz": true,
     "canPostHelpWanted": true,
@@ -135,6 +145,8 @@ Fetches a single project by slug.
 }
 ```
 
+`counts.openApplications` is `null` unless the caller is a project admin or staff. Follower and applicant counts leave out deactivated people. A deactivated member is left out of `memberships`, `counts.members` and the list item's `members`, `admins` and `memberCount` for everyone except the project's admins and staff, who get that member's row in `memberships` with the person named as usual plus `deactivated: true` ([project-membership.md → Spam and deactivated accounts](../behaviors/project-membership.md#spam-and-deactivated-accounts)); `counts.members` counts active members only. No endpoint lists followers.
+
 `permissions` is the *current caller's* permissions on this project — the frontend uses it to decide which actions to render. The server still enforces the same rules on each mutation endpoint.
 
 `deletedAt` is `null` for active projects. It is non-null only when a soft-deleted project is fetched by staff (non-staff get `404`), so the SPA can render the soft-delete banner with a Restore action.
@@ -145,7 +157,7 @@ Fetches a single project by slug.
 
 ## POST /api/projects
 
-Create a new project. Caller becomes the maintainer, is added as a `Founder` membership, and is recorded as the project's `createdById` (never changed afterwards; not part of any request or update).
+Create a new project. Caller gets a membership with `state = member`, `isAdmin = true`, `role = "Founder"`, `via = created`, and is recorded as the project's `createdById` (never changed afterwards; not part of any request or update).
 
 ### Request
 
@@ -186,14 +198,13 @@ Update one or more fields. Field-level. Omitted fields are unchanged. Tags, if p
 
 ### Allowed fields by role
 
-| Field | maintainer | staff |
+| Field | project-admin | staff |
 | --- | :---: | :---: |
 | title, summary, overview, usersUrl, developersUrl, chatChannel | ✓ | ✓ |
 | stage | ✓ | ✓ |
 | tags.{topic,tech,event} | ✓ | ✓ |
 | slug | – | ✓ |
 | featured, featuredImageKey | – | ✓ |
-| maintainerId | – | – (use change-maintainer) |
 
 ### Response — 200
 
@@ -203,7 +214,7 @@ Update one or more fields. Field-level. Omitted fields are unchanged. Tags, if p
 
 ### Errors
 
-- `403 forbidden` — caller is not maintainer or staff
+- `403 forbidden` — caller is not a project admin or staff
 - `422 validation_failed`
 - `409 conflict` — slug change collides
 
@@ -228,23 +239,9 @@ Unset `deletedAt`.
 { "success": true, "data": Project }
 ```
 
-## POST /api/projects/:slug/change-maintainer
+## Admins
 
-### Request
-
-```json
-{ "personSlug": "another-member" }
-```
-
-The new maintainer must already be a member (a `project-memberships` record exists for them). If not, respond `409 conflict` with `error.code = "not_a_member"`.
-
-The previous maintainer remains a member with their old role (or `"Maintainer (former)"` if their role was previously `null`).
-
-### Response — 200
-
-```json
-{ "success": true, "data": Project }
-```
+A project has no single maintainer. Its admins are its members with `isAdmin = true`, managed through [projects-members.md](projects-members.md) (`PATCH …/members/:personSlug` with `isAdmin`). The former `POST /api/projects/:slug/change-maintainer` is removed; it answers `410 gone` for one release, then `404`.
 
 ## Notes
 

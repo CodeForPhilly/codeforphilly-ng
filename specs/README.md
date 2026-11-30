@@ -56,13 +56,13 @@ specs/
 Specs declare *what* must be true, not *how* to implement it.
 
 **Good** — declarative, testable:
-> "Each project card shows: title (linked), stage badge, README excerpt truncated to 600 characters, member avatars (maintainer largest, ordered by role then alphabetically), and a button row for Public Site / Developers / Chat Channel where each URL is present."
+> "Each project card shows: title (linked), stage badge, README excerpt truncated to 600 characters, member avatars (admins largest, ordered by role then alphabetically), and a button row for Public Site / Developers / Chat Channel where each URL is present."
 
 **Too vague** — implementer still has to guess:
 > "The project card shows project info."
 
 **Too detailed** — duplicates the code:
-> "Map over `project.members.sortBy(m => m.role === 'maintainer' ? 0 : 1).map(...)` and render an `<Avatar size={m.role === 'maintainer' ? 64 : 48}>`..."
+> "Map over `project.members.sortBy(m => m.isAdmin ? 0 : 1).map(...)` and render an `<Avatar size={m.isAdmin ? 64 : 48}>`..."
 
 ## Spec drift auditing
 

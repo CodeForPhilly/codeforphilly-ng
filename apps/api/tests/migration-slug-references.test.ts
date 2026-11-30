@@ -38,7 +38,6 @@ const ID = {
   update: '01951a3c-0000-7000-8000-000000000006',
   buzz: '01951a3c-0000-7000-8000-000000000007',
   role: '01951a3c-0000-7000-8000-000000000008',
-  interest: '01951a3c-0000-7000-8000-000000000009',
   rsvp: '01951a3c-0000-7000-8000-00000000000a',
 };
 const IMAGE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
@@ -100,7 +99,7 @@ async function seedOldShape(overrides: Record<string, string | Buffer> = {}): Pr
     {
       'project-memberships/proj/jane.toml': toml({
         id: ID.membership, projectId: ID.project, personId: ID.jane, projectSlug: 'proj', personSlug: 'jane',
-        isMaintainer: true, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
+        state: 'member', isAdmin: true, via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
       }),
       'project-updates/proj/1.toml': toml({
         id: ID.update, projectId: ID.project, projectSlug: 'proj', authorId: ID.jane, body: 'Shipped',
@@ -115,9 +114,6 @@ async function seedOldShape(overrides: Record<string, string | Buffer> = {}): Pr
       [`help-wanted-roles/proj/${ID.role}.toml`]: toml({
         id: ID.role, projectId: ID.project, projectSlug: 'proj', postedById: ID.jane, title: 'Dev',
         description: 'Help', status: 'open', createdAt: NOW, updatedAt: NOW,
-      }),
-      [`help-wanted-interest/${ID.role}/bob.toml`]: toml({
-        id: ID.interest, roleId: ID.role, personId: ID.bob, personSlug: 'bob', createdAt: NOW,
       }),
       // No year / eventSlug on disk: both come from the event, via eventId.
       'event-rsvps/2026/hack-night/bob.toml': toml({
@@ -154,7 +150,6 @@ describe('slug-references migration', () => {
     for (const path of ['project-updates/proj/1.toml', 'project-buzz/proj/press.toml', `help-wanted-roles/proj/${ID.role}.toml`]) {
       expect(await git('show', `main:${path}`), path).not.toContain('projectId');
     }
-    expect(await git('show', `main:help-wanted-interest/${ID.role}/bob.toml`)).not.toContain('personId');
 
     const rsvp = await git('show', 'main:event-rsvps/2026/hack-night/bob.toml');
     expect(rsvp).toContain('year = "2026"');
@@ -201,7 +196,7 @@ describe('slug-references migration', () => {
       // still resolves, so the message names the current slug.
       'project-memberships/proj/bob-old.toml': toml({
         id: '01951a3c-0000-7000-8000-0000000000b1', projectId: ID.project, personId: ID.bob,
-        projectSlug: 'proj', personSlug: 'bob-old', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
+        projectSlug: 'proj', personSlug: 'bob-old', state: 'member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW,
       }),
       // A record whose parent is gone entirely.
       'project-updates/gone/1.toml': toml({
@@ -228,7 +223,7 @@ describe('slug-references migration', () => {
         "[gitsheet]\nroot = 'project-memberships'\npath = '${{ projectSlug }}/${{ personSlug }}'\nimplements = [\"codeforphilly.org/project-memberships/v1\"]\n",
     });
     await expect(migrateSlugReferences({ dataRepo: data.path, branch: 'main' })).rejects.toThrow(
-      /project-memberships declares \[codeforphilly.org\/project-memberships\/v1\], not codeforphilly.org\/project-memberships\/v2/,
+      /project-memberships declares \[codeforphilly.org\/project-memberships\/v1\], not codeforphilly.org\/project-memberships\/v3/,
     );
   });
 });

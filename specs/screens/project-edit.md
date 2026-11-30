@@ -41,6 +41,8 @@ In order:
 | Events | Multi-select with chips | – | Same |
 | Featured | Checkbox | – | Staff-only, hidden for non-staff. Adds to home page rotation. |
 
+Admins and members are managed on the project page (Manage Members), not on this form.
+
 When `permissions.canChangeStage === false` on edit, the Stage select is disabled with a tooltip. v1: this is always true if `permissions.canEdit` is true.
 
 ### Validation
@@ -86,7 +88,7 @@ Bottom of the form, in a "Danger zone" section with red outline:
 Same matrix as [project-detail.md](project-detail.md):
 
 - `/projects/create` — any `user` or above
-- `/projects/:slug/edit` — `maintainer` or `staff`
+- `/projects/:slug/edit` — `project-admin` or `staff`
 - Slug field visibility — `staff` only on edit
 - Featured toggle — `staff` only
 - Delete — `administrator` only

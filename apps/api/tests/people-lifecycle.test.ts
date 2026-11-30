@@ -288,7 +288,6 @@ describe('POST /api/people/:slug/purge', () => {
       `slug = "test-project"`,
       `title = "Test Project"`,
       `stage = "prototyping"`,
-      `maintainerId = "${IDS.admin}"`,
       `createdAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -298,7 +297,9 @@ describe('POST /api/people/:slug/purge', () => {
       `id = "${IDS.membership}"`,
       `projectSlug = "test-project"`,
       `personSlug = "alice"`,
-      `isMaintainer = false`,
+      `state = "member"`,
+      `via = "legacy"`,
+      `followedAt = "2026-05-01T00:00:00Z"`,
       `joinedAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -421,12 +422,15 @@ describe('POST /api/people/:slug/purge — projects only they touched', () => {
     await seedRawToml(dataRepo.path, `projects/${slug}.toml`, toml, `seed ${slug}`);
   }
 
-  async function seedMember(projectSlug: string, personSlug: string): Promise<void> {
+  async function seedMember(projectSlug: string, personSlug: string, isAdmin = false): Promise<void> {
     const toml = [
       `id = "${uid()}"`,
       `projectSlug = "${projectSlug}"`,
       `personSlug = "${personSlug}"`,
-      `isMaintainer = false`,
+      `isAdmin = ${isAdmin}`,
+      `state = "member"`,
+      `via = "legacy"`,
+      `followedAt = "2026-05-01T00:00:00Z"`,
       `joinedAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -467,7 +471,7 @@ describe('POST /api/people/:slug/purge — projects only they touched', () => {
     }
 
     // Created by the spammer and touched by nobody else: goes.
-    await seedProject('spam-created', projectId(1), [`createdById = "${P.spammer}"`, `maintainerId = "${P.spammer}"`]);
+    await seedProject('spam-created', projectId(1), [`createdById = "${P.spammer}"`]);
     await seedMember('spam-created', 'spammer');
     await seedUpdate('spam-created', P.spammer);
     const role = [
@@ -481,12 +485,12 @@ describe('POST /api/people/:slug/purge — projects only they touched', () => {
     ].join('\n');
     await seedRawToml(dataRepo.path, `help-wanted-roles/spam-created/${role.match(/id = "([^"]+)"/)![1]}.toml`, role, 'seed role');
 
-    // No createdById (older record): the maintainer stands in. Goes.
-    await seedProject('spam-legacy', projectId(2), [`maintainerId = "${P.spammer}"`]);
-    await seedMember('spam-legacy', 'spammer');
+    // No createdById (older record): being one of its admins stands in. Goes.
+    await seedProject('spam-legacy', projectId(2), []);
+    await seedMember('spam-legacy', 'spammer', true);
 
     // Created by the spammer, but someone else is a member: stays.
-    await seedProject('bob-joined', projectId(3), [`createdById = "${P.spammer}"`, `maintainerId = "${P.spammer}"`]);
+    await seedProject('bob-joined', projectId(3), [`createdById = "${P.spammer}"`]);
     await seedMember('bob-joined', 'spammer');
     await seedMember('bob-joined', 'bob');
 
@@ -495,7 +499,7 @@ describe('POST /api/people/:slug/purge — projects only they touched', () => {
     await seedUpdate('bob-posted', P.bob);
 
     // Created by bob, the spammer only joined: stays.
-    await seedProject('bobs-project', projectId(5), [`createdById = "${P.bob}"`, `maintainerId = "${P.spammer}"`]);
+    await seedProject('bobs-project', projectId(5), [`createdById = "${P.bob}"`]);
     await seedMember('bobs-project', 'spammer');
 
     app = await buildApp({
@@ -583,7 +587,6 @@ describe('Deactivated person reference placeholder', () => {
       `slug = "test-project"`,
       `title = "Test Project"`,
       `stage = "prototyping"`,
-      `maintainerId = "${IDS.admin}"`,
       `createdAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -593,7 +596,9 @@ describe('Deactivated person reference placeholder', () => {
       `id = "${IDS.membership}"`,
       `projectSlug = "test-project"`,
       `personSlug = "alice"`,
-      `isMaintainer = false`,
+      `state = "member"`,
+      `via = "legacy"`,
+      `followedAt = "2026-05-01T00:00:00Z"`,
       `joinedAt = "2026-05-01T00:00:00Z"`,
       `updatedAt = "2026-05-01T00:00:00Z"`,
     ].join('\n');
@@ -630,19 +635,17 @@ describe('Deactivated person reference placeholder', () => {
     await privateStore.cleanup();
   });
 
-  it('deactivated person reference in project membership shows placeholder', async () => {
+  it('a deactivated member is left out of the public member list (a membership is not content)', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/projects/test-project' });
     expect(res.statusCode).toBe(200);
 
     type MemberShape = { person: { slug: string | null; fullName: string; deactivated?: boolean } };
-    const body = res.json<{ data: { memberships: MemberShape[] } }>();
+    const body = res.json<{ data: { memberships: MemberShape[]; counts: { members: number } } }>();
 
-    // alice should appear as "Deactivated user" placeholder
-    const placeholder = body.data.memberships.find(
-      (m) => m.person.fullName === 'Deactivated user',
-    );
-    expect(placeholder).toBeDefined();
-    expect(placeholder!.person.slug).toBeNull();
-    expect(placeholder!.person.deactivated).toBe(true);
+    // alice is deactivated: no row, no placeholder, not counted
+    // (specs/behaviors/project-membership.md → Spam and deactivated accounts).
+    expect(body.data.memberships.some((m) => m.person.deactivated)).toBe(false);
+    expect(body.data.memberships.some((m) => m.person.slug === 'alice')).toBe(false);
+    expect(body.data.counts.members).toBe(body.data.memberships.length);
   });
 });

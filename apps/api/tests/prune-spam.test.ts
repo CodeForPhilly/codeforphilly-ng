@@ -119,7 +119,6 @@ async function slugsOn(repoPath: string, ref: string, root: string): Promise<str
 
 describe('prune-spam', () => {
   it('applies the aggregation rule, cascades, and commits onto the branch', async () => {
-    const roleId = uuid(900);
     const { data, evaluationsPath } = await setup({
       people: [
         person(1, 'spammer'),
@@ -149,13 +148,12 @@ describe('prune-spam', () => {
         { personSlug: 'human-flipflop', evaluator: 'human-b', verdict: 'spam', confidence: 1, flags: [], evaluatedAt: LATER },
       ],
       memberships: [
-        { id: uuid(101), projectSlug: 'proj', personSlug: 'member-spammer', role: 'Member', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
-        { id: uuid(102), projectSlug: 'proj', personSlug: 'human-spam-member', role: 'Member', isMaintainer: false, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
+        { id: uuid(101), projectSlug: 'proj', personSlug: 'member-spammer', state: 'member', role: 'Member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
+        { id: uuid(102), projectSlug: 'proj', personSlug: 'human-spam-member', state: 'member', role: 'Member', via: 'legacy', followedAt: NOW, joinedAt: NOW, createdAt: NOW, updatedAt: NOW },
       ],
       extra: async (tx) => {
         await tx.sheet('tag-assignments').upsert({ id: uuid(301), tagId: uuid(400), taggableType: 'person', taggableId: uuid(1), createdAt: NOW });
         await tx.sheet('tag-assignments').upsert({ id: uuid(302), tagId: uuid(400), taggableType: 'person', taggableId: uuid(7), createdAt: NOW });
-        await tx.sheet('help-wanted-interest').upsert({ id: uuid(501), roleId, personSlug: 'spammer', createdAt: NOW });
         await tx.sheet('event-rsvps').upsert({ id: uuid(701), year: '2026', eventSlug: 'hack-night', personSlug: 'spammer', createdAt: NOW, updatedAt: NOW });
         await tx.sheet('event-rsvps').upsert({ id: uuid(702), year: '2026', eventSlug: 'hack-night', personSlug: 'clean', createdAt: NOW, updatedAt: NOW });
         await tx.sheet('project-updates').upsert({ id: uuid(601), authorId: uuid(1), body: 'hi', number: 1, projectSlug: 'proj', createdAt: NOW, updatedAt: NOW });
@@ -172,7 +170,6 @@ describe('prune-spam', () => {
       peopleAfter: 5,
       protectedByMembership: 1,
       membershipsDeleted: 1,
-      helpWantedInterestDeleted: 1,
       eventRsvpsDeleted: 1,
       personTagAssignmentsDeleted: 1,
       projectUpdatesAuthorNulled: 1,

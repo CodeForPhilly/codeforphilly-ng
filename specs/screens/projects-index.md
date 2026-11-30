@@ -65,7 +65,7 @@ For each project (ProjectListItem):
 - **Title** — linked to `/projects/<slug>`
 - **Stage badge** — color per [behaviors/project-stages.md](../behaviors/project-stages.md)
 - **Summary or overviewExcerpt** — `summary` if set, otherwise `overviewExcerpt` (truncated to 600 chars, server-rendered markdown stripped to plain text)
-- **Member avatars** — `members` (max 10, maintainer largest at 64px, others 48px), ordered by `isMaintainer DESC, role asc, fullName asc`. Hover/tooltip shows name + role.
+- **Member avatars** — `members` (members only, max 10, admins largest at 64px, others 48px), ordered by `isAdmin DESC, role asc, fullName asc`. Hover/tooltip shows name + role.
 - **Tag chips** — up to 5, mixed namespaces, color-coded by namespace. "+N more" for additional tags.
 - **Action buttons** — "Public Site" if `usersUrl`, "Developers" if `developersUrl`, "Chat" if `chatChannel`
 - **Help-wanted badge** — if `openHelpWantedCount > 0`, a yellow pill "Help wanted (3)" linking to the project page anchored at the help-wanted section

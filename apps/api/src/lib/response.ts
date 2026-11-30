@@ -34,6 +34,7 @@ export interface ErrorDetail {
   readonly message: string;
   readonly traceId?: string;
   readonly fields?: Record<string, string>;
+  readonly details?: Record<string, unknown>;
 }
 
 export interface ErrorResponse {
@@ -71,8 +72,15 @@ export function errorResponse(
   message: string,
   traceId?: string,
   fields?: Record<string, string>,
+  details?: Record<string, unknown>,
 ): ErrorResponse {
-  const error: ErrorDetail = { code, message, ...(traceId ? { traceId } : {}), ...(fields ? { fields } : {}) };
+  const error: ErrorDetail = {
+    code,
+    message,
+    ...(traceId ? { traceId } : {}),
+    ...(fields ? { fields } : {}),
+    ...(details ? { details } : {}),
+  };
   return {
     success: false,
     error,

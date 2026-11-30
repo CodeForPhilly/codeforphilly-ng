@@ -41,7 +41,6 @@ function makeProject(slug: string, overrides: Partial<Project> = {}): Project {
     summary: null,
     overview: null,
     stage: 'prototyping',
-    maintainerId: null,
     featured: false,
     deletedAt: null,
     createdAt: NOW,

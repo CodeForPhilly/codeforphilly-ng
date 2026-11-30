@@ -4,7 +4,7 @@ Foundational tech decisions for the codeforphilly.org rewrite. Everything downst
 
 ## Goal
 
-A 1:1 modernization of [laddr](https://github.com/CodeForPhilly/laddr) as customized for [codeforphilly.org](https://codeforphilly.org). Same product surface, healthier foundation. Extending v1 features with a new **help-wanted roles** capability so project maintainers can advertise concrete asks.
+A 1:1 modernization of [laddr](https://github.com/CodeForPhilly/laddr) as customized for [codeforphilly.org](https://codeforphilly.org). Same product surface, healthier foundation. Extending v1 features with a new **help-wanted roles** capability so project admins can advertise concrete asks that people apply for.
 
 Out of scope for v1: see [deferred.md](deferred.md).
 
@@ -25,7 +25,7 @@ Out of scope for v1: see [deferred.md](deferred.md).
 | File uploads (avatars, buzz images) | **gitsheets attachments** | Binary blobs stored alongside their record via gitsheets' `setAttachment` API; served via streaming `GET /api/attachments/<key>`. |
 | Background jobs | **In-process timers + an in-memory queue** | At single-replica civic scale we don't need Redis/BullMQ for fan-out. Image thumbnailing, scheduled rollups, and async git pushes run in the same process. |
 | Logging | **pino** (Fastify default) | Pretty in dev, JSON in prod. |
-| Email | **Postmark** (transactional) | For notifications like "help wanted interest expressed" and newsletter delivery (when that ships). Server token, not per-user OAuth. Postmark is what the legacy site already sends through, so the `codeforphilly.org` sender domain is already verified there. |
+| Email | **Postmark** (transactional) | For notifications like "new application to your project" and newsletter delivery (when that ships). Server token, not per-user OAuth. Postmark is what the legacy site already sends through, so the `codeforphilly.org` sender domain is already verified there. |
 
 ### What we deliberately *don't* use
 
@@ -218,7 +218,7 @@ Three levels, matching laddr's `Person.AccountLevel`:
 | Level | Who | Can |
 | ------- | ----- | ----- |
 | **Anonymous** | Not signed in | Browse public content; view profiles, projects, updates, buzz |
-| **User** | Signed-in member | Update own profile; post project updates on projects they're a member of; post buzz to any project; create new projects (auto-becomes maintainer) |
+| **User** | Signed-in member | Update own profile; post project updates on projects they're a member of; post buzz to any project; follow and apply to projects; create new projects (becomes the first admin) |
 | **Staff** | Trusted contributor | Edit any project; manage project members; promote help-wanted to highlighted; moderate content |
 | **Administrator** | Org leadership | All Staff powers + manage users + irreversible deletes + impersonate |
 

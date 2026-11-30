@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api, ApiError } from '@/lib/api';
 
 interface AddMemberModalProps {
@@ -24,12 +25,14 @@ export function AddMemberModal({ open, onOpenChange, projectSlug }: AddMemberMod
   const queryClient = useQueryClient();
   const [personSlug, setPersonSlug] = useState('');
   const [role, setRole] = useState('');
+  const [makeAdmin, setMakeAdmin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const reset = () => {
     setPersonSlug('');
     setRole('');
+    setMakeAdmin(false);
     setFieldErrors({});
   };
 
@@ -42,6 +45,7 @@ export function AddMemberModal({ open, onOpenChange, projectSlug }: AddMemberMod
       await api.projects.addMember(projectSlug, {
         personSlug: personSlug.trim(),
         role: role.trim() || null,
+        isAdmin: makeAdmin,
       });
       await queryClient.invalidateQueries({ queryKey: ['project', projectSlug] });
       toast.success(`Added ${personSlug.trim()}`);
@@ -69,7 +73,8 @@ export function AddMemberModal({ open, onOpenChange, projectSlug }: AddMemberMod
           <DialogHeader>
             <DialogTitle>Add Member</DialogTitle>
             <DialogDescription>
-              The person must already have an account on Code for Philly.
+              The person must already have an account on Code for Philly. They're added at once
+              and get an email saying who added them and how to leave.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-4">
@@ -103,6 +108,14 @@ export function AddMemberModal({ open, onOpenChange, projectSlug }: AddMemberMod
                 placeholder="e.g. Backend Engineer"
                 maxLength={80}
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="member-admin"
+                checked={makeAdmin}
+                onCheckedChange={(v) => setMakeAdmin(v === true)}
+              />
+              <Label htmlFor="member-admin">Make admin</Label>
             </div>
           </div>
           <DialogFooter>

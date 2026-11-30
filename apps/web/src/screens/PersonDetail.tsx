@@ -123,9 +123,9 @@ export function PersonDetail() {
     }
   };
 
-  // Memberships sorted: maintainer desc, joinedAt desc
+  // Memberships sorted: admin desc, joinedAt desc
   const memberships = [...person.memberships].sort((a, b) => {
-    if (a.isMaintainer !== b.isMaintainer) return a.isMaintainer ? -1 : 1;
+    if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
     return b.joinedAt.localeCompare(a.joinedAt);
   });
 
@@ -200,9 +200,9 @@ export function PersonDetail() {
                         {m.role}
                       </span>
                     )}
-                    {m.isMaintainer && (
+                    {m.isAdmin && (
                       <span className="inline-flex items-center rounded-full bg-primary/15 text-primary px-2 py-0.5 text-xs">
-                        Maintainer
+                        Admin
                       </span>
                     )}
                   </div>

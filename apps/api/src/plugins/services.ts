@@ -40,6 +40,9 @@ import { LoggingNotifier, type Notifier } from '../notify/index.js';
 import { EmailNotifier } from '../notify/email-notifier.js';
 import { PostmarkTransport } from '../notify/postmark-transport.js';
 import { ServerClient } from 'postmark';
+import { FollowerMailer } from '../services/follower-mail.js';
+import { ProjectApplicationService } from '../services/project-application.js';
+import { ApplicationNotices } from '../services/application-notices.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -58,6 +61,7 @@ declare module 'fastify' {
       eventSeriesWrite: EventSeriesWriteService;
       projectsWrite: ProjectWriteService;
       projectMembershipsWrite: ProjectMembershipWriteService;
+      applications: ProjectApplicationService;
       projectUpdatesWrite: ProjectUpdateWriteService;
       projectBuzzWrite: ProjectBuzzWriteService;
       helpWantedWrite: HelpWantedWriteService;
@@ -75,6 +79,10 @@ declare module 'fastify' {
     inMemoryState: InMemoryState;
     fts: FtsEngine;
     notifier: Notifier;
+    /** Follower email for new updates and needs, with the per-project cap. */
+    followerMailer: FollowerMailer;
+    /** Application email to admins and applicants. */
+    applicationNotices: ApplicationNotices;
   }
 }
 
@@ -105,22 +113,47 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
   fastify.decorate('inMemoryState', state);
   fastify.decorate('fts', fts);
   fastify.decorate('notifier', notifier);
+  // Reads fastify.notifier per send, so a test spy on the notifier sees it.
+  fastify.decorate(
+    'followerMailer',
+    new FollowerMailer({
+      state,
+      privateStore: fastify.store.private,
+      get notifier() {
+        return fastify.notifier;
+      },
+      log: fastify.log,
+    }),
+  );
+
+  fastify.decorate(
+    'applicationNotices',
+    new ApplicationNotices({
+      state,
+      privateStore: fastify.store.private,
+      get notifier() {
+        return fastify.notifier;
+      },
+      log: fastify.log,
+    }),
+  );
 
   const githubAccount = new GitHubAccountService(state);
   fastify.decorate('services', {
-    projects: new ProjectService(state, fts),
+    projects: new ProjectService(state, fts, fastify.store.private),
     people: new PersonService(state, fts, fastify.store.private),
     tags: new TagService(state),
     projectUpdates: new ProjectUpdateService(state),
     projectBuzz: new ProjectBuzzService(state),
     blogPosts: new BlogPostService(state),
-    helpWanted: new HelpWantedService(state, fts),
+    helpWanted: new HelpWantedService(state, fts, fastify.store.private),
     events: new EventService(state),
     eventSeries: new EventSeriesService(state),
     eventsWrite: new EventWriteService(state),
     eventSeriesWrite: new EventSeriesWriteService(state),
     projectsWrite: new ProjectWriteService(state),
     projectMembershipsWrite: new ProjectMembershipWriteService(state),
+    applications: new ProjectApplicationService(state, fastify.store.private),
     projectUpdatesWrite: new ProjectUpdateWriteService(state),
     projectBuzzWrite: new ProjectBuzzWriteService(state),
     helpWantedWrite: new HelpWantedWriteService(state),

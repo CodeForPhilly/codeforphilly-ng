@@ -13,7 +13,6 @@ import type {
   Event,
   EventRsvp,
   EventSeries,
-  HelpWantedInterestExpression,
   HelpWantedRole,
   Person,
   PersonEvaluation,
@@ -33,7 +32,6 @@ import {
   indexEvent,
   indexEventRsvp,
   indexEventSeries,
-  indexHelpWantedInterest,
   indexHelpWantedRole,
   indexMembership,
   indexPerson,
@@ -48,7 +46,6 @@ import {
   unindexAgentGrant,
   unindexEventRsvp,
   unindexEventSeries,
-  unindexHelpWantedInterest,
   unindexHelpWantedRole,
   unindexMembership,
   unindexPersonEvaluation,
@@ -226,16 +223,6 @@ export class StateApply {
       unindexHelpWantedRole(state, r);
       fts.removeHelpWanted(r.id);
     });
-    return this;
-  }
-
-  upsertInterest(e: HelpWantedInterestExpression): this {
-    this.#ops.push((state) => indexHelpWantedInterest(state, e));
-    return this;
-  }
-
-  removeInterest(e: HelpWantedInterestExpression): this {
-    this.#ops.push((state) => unindexHelpWantedInterest(state, e));
     return this;
   }
 

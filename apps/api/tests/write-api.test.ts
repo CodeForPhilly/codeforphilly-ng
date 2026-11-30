@@ -92,7 +92,7 @@ describe('POST /api/projects', () => {
     const body = res.json<{ success: boolean; data: { slug: string; memberships: unknown[]; permissions: { canEdit: boolean } } }>();
     expect(body.data.slug).toBe('my-new-project');
     expect(body.data.memberships.length).toBe(1);
-    // Author becomes maintainer → canEdit true
+    // The founder becomes the first admin → canEdit true
     expect(body.data.permissions.canEdit).toBe(true);
 
     // Subsequent GET returns the same project
@@ -163,7 +163,7 @@ describe('POST /api/projects', () => {
 // ---------------------------------------------------------------------------
 
 describe('PATCH /api/projects/:slug', () => {
-  it('lets the maintainer edit', async () => {
+  it('lets a project admin edit', async () => {
     const cookie = await userCookie(fixtures.personId);
     const res = await app!.inject({
       method: 'PATCH',
@@ -176,7 +176,7 @@ describe('PATCH /api/projects/:slug', () => {
     expect(body.data.summary).toBe('A new summary.');
   });
 
-  it('rejects non-maintainer non-staff with 403', async () => {
+  it('rejects a non-admin non-staff caller with 403', async () => {
     // Create another user via a project create, then try to PATCH the seeded project
     const cookie = await userCookie('01951a3c-0000-7000-8000-000000099999');
     const res = await app!.inject({
@@ -188,7 +188,7 @@ describe('PATCH /api/projects/:slug', () => {
     // 401 if our anonymous-with-id session is treated as anonymous due to
     // no matching person record. The session middleware looks up the person;
     // missing person → personId set but person null → still authenticated in
-    // requireAuth, then fails maintainer | staff → 403.
+    // requireAuth, then fails project-admin | staff → 403.
     expect([401, 403]).toContain(res.statusCode);
   });
 
@@ -296,7 +296,7 @@ describe('DELETE /api/projects/:slug', () => {
 // ---------------------------------------------------------------------------
 
 describe('Project memberships', () => {
-  it('maintainer can add a member', async () => {
+  it('a project admin adding an existing member gets 409 already_member', async () => {
     // Seed a second person first via a staff project create (uses uniqueness)
     // For brevity, we use an inline approach: create another person via a
     // direct write through the public store would be nicer, but we'll create
@@ -316,7 +316,7 @@ describe('Project memberships', () => {
     expect(body.error.code).toBe('already_member');
   });
 
-  it('cannot remove the current maintainer', async () => {
+  it('removing the last admin needs confirmLastAdmin (fuller cases in project-membership.test.ts)', async () => {
     const cookie = await userCookie(fixtures.personId);
     const res = await app!.inject({
       method: 'DELETE',
@@ -325,7 +325,7 @@ describe('Project memberships', () => {
     });
     expect(res.statusCode).toBe(409);
     const body = res.json<{ error: { code: string } }>();
-    expect(body.error.code).toBe('cannot_remove_maintainer');
+    expect(body.error.code).toBe('last_admin');
   });
 });
 
@@ -435,7 +435,7 @@ describe('Project buzz', () => {
 // ---------------------------------------------------------------------------
 
 describe('Help-wanted', () => {
-  it('maintainer can post a role; FTS picks it up', async () => {
+  it('a project admin can post a role; FTS picks it up', async () => {
     const cookie = await userCookie(fixtures.personId);
     const res = await app!.inject({
       method: 'POST',
@@ -456,29 +456,7 @@ describe('Help-wanted', () => {
     expect(body.data.some((r) => r.title === 'iOS developer')).toBe(true);
   });
 
-  it('express-interest enforces the 30-day rate cap', async () => {
-    const cookie = await userCookie(fixtures.personId);
-    const first = await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: { message: 'interested' },
-    });
-    expect(first.statusCode).toBe(202);
-
-    const dup = await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: { message: 'still interested' },
-    });
-    expect(dup.statusCode).toBe(409);
-    expect(dup.json<{ error: { code: string } }>().error.code).toBe('already_expressed');
-  });
-
-  it('fill with attribution creates a membership for filledBy', async () => {
-    // The fixture's person is already a member; use a different person isn't
-    // possible without an importer. Assert the no-attribution path here.
+  it('fill without attribution marks the role filled (fuller cases in needs.test.ts)', async () => {
     const cookie = await userCookie(fixtures.personId);
     const res = await app!.inject({
       method: 'POST',
@@ -487,27 +465,21 @@ describe('Help-wanted', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(200);
-    const body = res.json<{ data: { status: string; filledBy: unknown | null } }>();
+    const body = res.json<{ data: { status: string; filledBy: unknown[] } }>();
     expect(body.data.status).toBe('filled');
   });
 
-  it('cannot express interest on a filled role', async () => {
+  it('express-interest is retired: 410 gone', async () => {
     const cookie = await userCookie(fixtures.personId);
-    await app!.inject({
-      method: 'POST',
-      url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/fill`,
-      headers: { cookie, 'content-type': 'application/json' },
-      payload: {},
-    });
     const res = await app!.inject({
       method: 'POST',
       url: `/api/projects/${fixtures.projectSlug}/help-wanted/${fixtures.helpWantedId}/express-interest`,
       headers: { cookie, 'content-type': 'application/json' },
       payload: { message: 'hi' },
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json<{ error: { code: string } }>().error.code).toBe('role_not_open');
+    expect(res.statusCode).toBe(410);
   });
+
 });
 
 // ---------------------------------------------------------------------------
@@ -617,7 +589,7 @@ describe('cross-cutting', () => {
     expect(body.data.some((p) => p.slug === 'bayou-heron')).toBe(true);
   });
 
-  it('GET project permissions flip across anonymous → maintainer → staff', async () => {
+  it('GET project permissions flip across anonymous → project admin → staff', async () => {
     const anon = await app!.inject({
       method: 'GET',
       url: `/api/projects/${fixtures.projectSlug}`,

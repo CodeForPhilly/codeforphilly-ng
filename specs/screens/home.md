@@ -119,7 +119,7 @@ Three side-by-side cards. Slack comes first: it's where a newcomer actually meet
 | Featured projects | visible | visible |
 | Get involved | visible — "Start a Project" routes through `/login?return=/projects/create` | visible — "Start a Project" links to the in-app `/projects/create` form |
 | Activity stream | visible | visible |
-| Help-wanted rail | visible | visible — "Express interest" CTA on each card (deferred polish; v1 just links to project page) |
+| Help-wanted rail | visible | visible — cards link to the project page, where "Apply" lives |
 
 There are no staff- or admin-only home sections.
 
