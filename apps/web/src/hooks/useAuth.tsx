@@ -27,6 +27,8 @@ export interface AuthPerson {
 export interface SlackLinkStatus {
   linked: boolean;
   linkedAt: string | null;
+  /** How the link was made: matched automatically, or by a code sent to the bot. */
+  via?: 'auto' | 'code' | null;
 }
 
 export interface AuthState {

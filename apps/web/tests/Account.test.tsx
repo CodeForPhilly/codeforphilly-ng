@@ -177,7 +177,7 @@ describe('Account — Slack row', () => {
       if (input.startsWith('/api/auth/me')) {
         if (issued) polls += 1;
         const linked = issued && pollsUntilLinked !== null && polls > pollsUntilLinked;
-        return json(mockOk({ ...githubPerson, slack: linked ? { linked: true, linkedAt: '2026-11-20T12:00:00Z' } : { linked: false, linkedAt: null } }));
+        return json(mockOk({ ...githubPerson, slack: linked ? { linked: true, linkedAt: '2026-11-20T12:00:00Z', via: 'code' } : { linked: false, linkedAt: null, via: null } }));
       }
       if (input.startsWith('/api/account/slack-link/code')) {
         issued = true;
@@ -198,7 +198,7 @@ describe('Account — Slack row', () => {
     expect(await screen.findByTestId('slack-link-code')).toHaveTextContent('K7QW-4MZP');
     expect(screen.getByText(/within 10 minutes/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /the ops bot/i })).toHaveAttribute('href', CODE.botDmUrl);
-    await waitFor(() => expect(screen.getByText(/connected to slack ✓ since/i)).toBeInTheDocument(), { timeout: 5000 });
+    await waitFor(() => expect(screen.getByText(/connected to slack ✓ since .* \(by code\)/i)).toBeInTheDocument(), { timeout: 5000 });
     expect(screen.queryByTestId('slack-link-code')).not.toBeInTheDocument();
     expect(calls).toContain('POST /api/account/slack-link/code');
   });
@@ -206,12 +206,12 @@ describe('Account — Slack row', () => {
   it('a linked account shows Connected with Disconnect, and never a Slack user id', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(((input: string) => {
       const body = input.startsWith('/api/auth/me')
-        ? mockOk({ ...githubPerson, slack: { linked: true, linkedAt: '2026-11-20T12:00:00Z' } })
+        ? mockOk({ ...githubPerson, slack: { linked: true, linkedAt: '2026-11-20T12:00:00Z', via: 'auto' } })
         : mockOk([]);
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
     }) as typeof fetch);
     render();
-    expect(await screen.findByText(/connected to slack ✓ since/i)).toBeInTheDocument();
+    expect(await screen.findByText(/connected to slack ✓ since .* \(matched automatically\)/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
     expect(screen.getByText(/act on your replies/i)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\bU[A-Z0-9]{6,}\b/);

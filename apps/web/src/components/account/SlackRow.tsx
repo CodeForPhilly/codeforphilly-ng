@@ -5,7 +5,9 @@
  * Not linked: "Connect Slack" asks for a one-time code and shows it with the
  * instruction to DM it to the ops bot within ten minutes; while the code is
  * live the row polls `GET /api/auth/me` and turns linked when the bot
- * confirms it. Linked: "Connected to Slack ✓ since …" with Disconnect.
+ * confirms it. Linked: "Connected to Slack ✓ since …", saying whether the
+ * site matched it automatically or it was made by code, with Disconnect
+ * (after which the site does not reconnect it by itself).
  * The row never shows the Slack user id (the API never sends it here).
  */
 import { useEffect, useState } from 'react';
@@ -66,11 +68,16 @@ export function SlackRow({ initial }: { initial: SlackLinkStatus | null }) {
   };
 
   const disconnect = async () => {
-    if (!window.confirm('Disconnect your Slack account? The ops bot will stop reaching you in Slack.')) return;
+    if (
+      !window.confirm(
+        'Disconnect your Slack account? The ops bot will stop reaching you in Slack, and the site will not reconnect it by itself. You can reconnect with Connect Slack.',
+      )
+    )
+      return;
     setBusy(true);
     try {
       await api.slackLink.disconnect();
-      setStatus({ linked: false, linkedAt: null });
+      setStatus({ linked: false, linkedAt: null, via: null });
       toast.success('Slack disconnected.');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not disconnect');
@@ -94,7 +101,9 @@ export function SlackRow({ initial }: { initial: SlackLinkStatus | null }) {
           <div className="font-medium">Slack</div>
           <div className="text-xs text-muted-foreground">
             {status.linked
-              ? `Connected to Slack ✓${status.linkedAt ? ` since ${formatAbsoluteDate(status.linkedAt)}` : ''}`
+              ? `Connected to Slack ✓${status.linkedAt ? ` since ${formatAbsoluteDate(status.linkedAt)}` : ''}${
+                  status.via === 'auto' ? ' (matched automatically)' : status.via === 'code' ? ' (by code)' : ''
+                }`
               : 'Not linked to a Slack account'}
           </div>
         </div>
