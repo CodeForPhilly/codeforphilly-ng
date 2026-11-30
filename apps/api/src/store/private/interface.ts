@@ -56,6 +56,8 @@ export interface PrivateStore {
 
   // --- Profiles ---
   getProfile(personId: string): Promise<PrivateProfile | null>;
+  /** The in-memory profile, synchronously (for checks that run under the write lock). */
+  peekProfile(personId: string): PrivateProfile | null;
   putProfile(profile: PrivateProfile): Promise<void>;
   deleteProfile(personId: string): Promise<void>;
   findPersonIdByEmail(email: string): Promise<string | null>;

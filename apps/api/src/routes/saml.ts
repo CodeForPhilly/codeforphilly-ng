@@ -401,6 +401,8 @@ async function stampSlackSso(fastify: FastifyInstance, personId: string): Promis
     if (!profile) return;
     const now = new Date().toISOString();
     await fastify.store.private.putProfile({ ...profile, lastSlackSsoAt: now, updatedAt: now });
+    // The person is entering Slack: check the automatic link about a minute from now.
+    fastify.services.slackAutoLink.scheduleAfterSignIn(personId);
   } catch (err) {
     fastify.log.warn({ err, personId }, 'could not stamp lastSlackSsoAt');
   }

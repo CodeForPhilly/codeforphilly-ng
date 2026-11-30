@@ -110,6 +110,10 @@ export abstract class BasePrivateStore implements PrivateStore {
     return this.profiles.get(personId) ?? null;
   }
 
+  peekProfile(personId: string): PrivateProfile | null {
+    return this.profiles.get(personId) ?? null;
+  }
+
   async putProfile(profile: PrivateProfile): Promise<void> {
     const parsed = PrivateProfileSchema.parse(profile);
     this.profiles.set(parsed.personId, parsed);

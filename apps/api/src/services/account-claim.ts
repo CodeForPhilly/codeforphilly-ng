@@ -561,6 +561,7 @@ export class AccountClaimService {
       emailRefreshedAt: now,
       newsletter: currentProfile?.newsletter ?? null,
       slack: currentProfile?.slack ?? null,
+      slackAutoLinkOptOutAt: currentProfile?.slackAutoLinkOptOutAt ?? null,
       updatedAt: now,
     });
     tx.private.putProfile(profile);
@@ -707,6 +708,7 @@ export class AccountClaimService {
         newsletter: claimedProfile?.newsletter ?? requesterProfile.newsletter ?? null,
         // Same human: a Slack link made from either account survives the merge.
         slack: requesterProfile.slack ?? claimedProfile?.slack ?? null,
+        slackAutoLinkOptOutAt: requesterProfile.slackAutoLinkOptOutAt ?? claimedProfile?.slackAutoLinkOptOutAt ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(merged);

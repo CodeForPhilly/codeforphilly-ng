@@ -167,6 +167,7 @@ export class GitHubAccountService {
           emailBounce: currentProfile?.emailBounce ?? null,
           // The Slack link is the person's, not the address's (slack-link.md).
           slack: currentProfile?.slack ?? null,
+          slackAutoLinkOptOutAt: currentProfile?.slackAutoLinkOptOutAt ?? null,
           github: identity.user ? githubFactsFrom(identity.user, 'ok', now) : (currentProfile?.github ?? null),
           updatedAt: now,
         });

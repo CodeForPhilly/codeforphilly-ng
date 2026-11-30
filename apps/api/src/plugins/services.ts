@@ -46,6 +46,8 @@ import { ApplicationNotices } from '../services/application-notices.js';
 import { SlackLinkService } from '../services/slack-link.js';
 import { AgentFeedService } from '../services/agent-feed.js';
 import { AgentDecisionService } from '../services/agent-decision.js';
+import { SlackAutoLinkService } from '../services/slack-auto-link.js';
+import { FetchSlackDirectory } from '../slack/directory.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -80,6 +82,7 @@ declare module 'fastify' {
       slackLinks: SlackLinkService;
       agentFeed: AgentFeedService;
       agentDecisions: AgentDecisionService;
+      slackAutoLink: SlackAutoLinkService;
     };
     /** Shared in-memory state — write routes call StateApply.apply against this. */
     inMemoryState: InMemoryState;
@@ -146,6 +149,13 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
 
   const githubAccount = new GitHubAccountService(state);
   const applications = new ProjectApplicationService(state, fastify.store.private);
+  // The automatic Slack link (slack-link.md → Automatic link): off without the site's own token.
+  const slackAutoLink = new SlackAutoLinkService(state, fastify.store.private, {
+    teamId: fastify.config.SLACK_TEAM_ID,
+    directory: fastify.config.SLACK_BOT_TOKEN ? new FetchSlackDirectory(fastify.config.SLACK_BOT_TOKEN) : null,
+    log: fastify.log,
+  });
+  fastify.addHook('onClose', async () => slackAutoLink.close());
   fastify.decorate('services', {
     projects: new ProjectService(state, fts, fastify.store.private),
     people: new PersonService(state, fts, fastify.store.private),
@@ -209,10 +219,12 @@ async function servicesPlugin(fastify: FastifyInstance): Promise<void> {
       teamId: fastify.config.SLACK_TEAM_ID,
       botDmUrl: fastify.config.SLACK_OPS_BOT_DM_URL,
     }),
-    agentFeed: new AgentFeedService(state, fastify.store.private, { teamId: fastify.config.SLACK_TEAM_ID }),
+    agentFeed: new AgentFeedService(state, fastify.store.private, { teamId: fastify.config.SLACK_TEAM_ID, autoLink: slackAutoLink }),
     agentDecisions: new AgentDecisionService(state, fastify.store.private, applications, {
       teamId: fastify.config.SLACK_TEAM_ID,
+      autoLink: slackAutoLink,
     }),
+    slackAutoLink,
   });
 }
 

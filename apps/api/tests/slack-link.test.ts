@@ -141,7 +141,7 @@ describe('slack account link', () => {
     it('links the issuer once; reused, unknown and expired codes all answer the same 404 code_invalid', async () => {
       await start();
       const token = await agentWith(['slack:link']);
-      expect((await me(P.ada)).slack).toEqual({ linked: false, linkedAt: null });
+      expect((await me(P.ada)).slack).toEqual({ linked: false, linkedAt: null, via: null });
 
       const { code } = await codeFor(P.ada);
       const ok = await redeem(token, { code: code.toLowerCase().replace('-', ''), slackTeamId: TEAM, slackUserId: U_ADA });
@@ -193,7 +193,7 @@ describe('slack account link', () => {
 
       const del = await env.app.inject({ method: 'DELETE', url: '/api/account/slack-link', ...(await as(P.ada)) });
       expect(del.statusCode).toBe(204);
-      expect((await me(P.ada)).slack).toEqual({ linked: false, linkedAt: null });
+      expect((await me(P.ada)).slack).toEqual({ linked: false, linkedAt: null, via: null });
       expect(env.app.store.private.findPersonIdBySlackUser(TEAM, U_ADA)).toBeNull();
       // Disconnecting again is not an error.
       expect((await env.app.inject({ method: 'DELETE', url: '/api/account/slack-link', ...(await as(P.ada)) })).statusCode).toBe(204);

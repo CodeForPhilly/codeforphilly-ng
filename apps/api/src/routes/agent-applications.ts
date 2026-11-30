@@ -101,7 +101,10 @@ export async function agentApplicationRoutes(fastify: FastifyInstance): Promise<
       // Refuse early (before taking the lock), and name the admin for the commit;
       // decide() checks both again under the lock.
       svc.checkCap(caller.agent.person.slug, new Date());
-      const { admin } = svc.resolveAdmin(projectSlug, input.onBehalfOf);
+      const { admin } = svc.resolveAdmin(projectSlug, input.onBehalfOf, { requireFresh: false });
+      // An automatic link past its age is re-checked against Slack before the write
+      // (slack-link.md → Re-verification); decide() refuses one that is still stale.
+      await svc.refreshLink(admin);
 
       const accept = input.decision === 'accept';
       const result = await fastify.store.transact(

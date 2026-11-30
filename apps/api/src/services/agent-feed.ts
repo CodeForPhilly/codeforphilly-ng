@@ -30,6 +30,7 @@ import { personBySlug, projectBySlug, type InMemoryState } from '../store/memory
 import type { PrivateStore } from '../store/private/interface.js';
 import { adminPeople } from './memberships.js';
 import { applicantFacts } from './project-application.js';
+import { FEED_ATTEMPTS_PER_REQUEST, type AutoLinkBudget, type SlackAutoLinkService } from './slack-auto-link.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const FEED_DEFAULT_WINDOW_MS = 7 * DAY;
@@ -134,11 +135,17 @@ export class AgentFeedService {
   readonly #state: InMemoryState;
   readonly #privateStore: PrivateStore;
   readonly #teamId: string | undefined;
+  readonly #autoLink: SlackAutoLinkService | undefined;
 
-  constructor(state: InMemoryState, privateStore: PrivateStore, opts: { teamId?: string | undefined }) {
+  constructor(
+    state: InMemoryState,
+    privateStore: PrivateStore,
+    opts: { teamId?: string | undefined; autoLink?: SlackAutoLinkService },
+  ) {
     this.#state = state;
     this.#privateStore = privateStore;
     this.#teamId = opts.teamId;
+    this.#autoLink = opts.autoLink;
   }
 
   async events(
@@ -173,8 +180,18 @@ export class AgentFeedService {
     raw.sort(compare);
     const page = raw.slice(0, limit);
 
+    // Up to a few automatic links or re-checks per request; never a fan-out.
+    const budget: AutoLinkBudget = { left: FEED_ATTEMPTS_PER_REQUEST };
+    const admins = new Map<string, FeedEvent['admins']>();
     const data: FeedEvent[] = [];
-    for (const e of page) data.push(await this.#serialize(e, e.type, e.m));
+    for (const e of page) {
+      let list = admins.get(e.m.projectSlug);
+      if (!list) {
+        list = await this.#admins(e.m.projectSlug, budget, now);
+        admins.set(e.m.projectSlug, list);
+      }
+      data.push(this.#serialize(e, e.type, e.m, list));
+    }
     const last = page[page.length - 1];
     const next = last
       ? encodeCursor(last)
@@ -182,7 +199,7 @@ export class AgentFeedService {
     return { data, next };
   }
 
-  async #serialize(pos: Position, type: FeedEventType, m: ProjectMembership): Promise<FeedEvent> {
+  #serialize(pos: Position, type: FeedEventType, m: ProjectMembership, admins: FeedEvent['admins']): FeedEvent {
     const s = this.#state;
     const project = projectBySlug(s, m.projectSlug)!;
     const applicant = personBySlug(s, m.personSlug)!;
@@ -210,15 +227,19 @@ export class AgentFeedService {
         decidedVia: app.decidedVia ?? null,
         closedBy: app.closedBy ?? null,
       },
-      admins: await this.#admins(project.slug),
+      admins,
     };
   }
 
   /** The project's active admins, each with a Slack user id only when verified-linked in this workspace. */
-  async #admins(projectSlug: string): Promise<FeedEvent['admins']> {
+  async #admins(projectSlug: string, budget: AutoLinkBudget, now: Date): Promise<FeedEvent['admins']> {
     const out: Array<PersonRef & { slackUserId: string | null }> = [];
     for (const person of adminPeople(this.#state, projectSlug)) {
       if (person.deletedAt) continue;
+      if (this.#autoLink) {
+        out.push({ ...ref(person), slackUserId: await this.#autoLink.slackIdForFeed(person, budget, now) });
+        continue;
+      }
       const slack = (await this.#privateStore.getProfile(person.id))?.slack;
       const linked = slack && this.#teamId !== undefined && slack.teamId === this.#teamId;
       out.push({ ...ref(person), slackUserId: linked ? slack.userId : null });

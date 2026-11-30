@@ -174,6 +174,7 @@ export class PersonWriteService {
         emailRefreshedAt: now,
         newsletter: existingProfile?.newsletter ?? null,
         slack: existingProfile?.slack ?? null,
+        slackAutoLinkOptOutAt: existingProfile?.slackAutoLinkOptOutAt ?? null,
         updatedAt: now,
       });
       tx.private.putProfile(profile);

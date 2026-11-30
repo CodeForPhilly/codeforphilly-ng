@@ -34,6 +34,7 @@ import type { PrivateStore } from '../store/private/interface.js';
 import type { DualStoreTx } from '../store/store.js';
 import { membershipsOfProject } from './memberships.js';
 import { NOTE_MAX, type DecideResult, type ProjectApplicationService } from './project-application.js';
+import { linkAge, REVERIFY_AFTER_MS, type SlackAutoLinkService } from './slack-auto-link.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const AGENT_DECISIONS_PER_DAY = 30;
@@ -55,6 +56,7 @@ export class AgentDecisionService {
   readonly #privateStore: PrivateStore;
   readonly #applications: ProjectApplicationService;
   readonly #teamId: string | undefined;
+  readonly #autoLink: SlackAutoLinkService | undefined;
   /** agent slug → decisions recorded in this process (membership id and when), for the cap. */
   readonly #log = new Map<string, Array<{ id: string; at: number }>>();
 
@@ -62,12 +64,22 @@ export class AgentDecisionService {
     state: InMemoryState,
     privateStore: PrivateStore,
     applications: ProjectApplicationService,
-    opts: { teamId?: string | undefined },
+    opts: { teamId?: string | undefined; autoLink?: SlackAutoLinkService },
   ) {
     this.#state = state;
     this.#privateStore = privateStore;
     this.#applications = applications;
     this.#teamId = opts.teamId;
+    this.#autoLink = opts.autoLink;
+  }
+
+  /**
+   * Re-verify the admin's automatic link if it is due (slack-link.md →
+   * Re-verification). A mismatch removes the link; either failure leaves it
+   * stale, and {@link resolveAdmin} then refuses `not_project_admin`.
+   */
+  async refreshLink(admin: Person, now: Date = new Date()): Promise<void> {
+    if (this.#autoLink) await this.#autoLink.freshForDecision(admin, now);
   }
 
   /** Shape checks that need no state. */
@@ -92,7 +104,11 @@ export class AgentDecisionService {
    * once before the write (to name them in the commit) and again under the
    * write lock, where it must resolve to the same person.
    */
-  resolveAdmin(projectSlug: string, onBehalfOf: AgentDecisionInput['onBehalfOf']): { admin: Person; project: Project } {
+  resolveAdmin(
+    projectSlug: string,
+    onBehalfOf: AgentDecisionInput['onBehalfOf'],
+    opts: { requireFresh: boolean; now?: Date } = { requireFresh: true },
+  ): { admin: Person; project: Project } {
     const project = projectBySlug(this.#state, projectSlug);
     if (!project || project.deletedAt) throw new ApiNotFoundError(`Project '${projectSlug}' not found`);
     const refuse = (): never => {
@@ -105,6 +121,12 @@ export class AgentDecisionService {
     if (!personId) return refuse();
     const admin = this.#state.people.get(personId);
     if (!admin || admin.deletedAt || isAgentAccount(this.#state, admin.slug)) return refuse();
+    if (opts.requireFresh) {
+      // An automatic link must have been verified within the last day (code links stand).
+      const link = this.#privateStore.peekProfile(admin.id)?.slack;
+      if (!link || link.userId !== onBehalfOf.slackUserId) return refuse();
+      if (link.via === 'auto' && linkAge(link, (opts.now ?? new Date()).getTime()) > REVERIFY_AFTER_MS) return refuse();
+    }
 
     // `project-admin` alone, as a plain user: staff and administrator powers do not carry over.
     const asAdmin: SessionContext = { person: admin, accountLevel: 'user', personId: admin.id };
@@ -162,7 +184,7 @@ export class AgentDecisionService {
     now: Date = new Date(),
   ): Promise<AgentDecisionResult> {
     this.checkCap(agent.person.slug, now);
-    const { admin } = this.resolveAdmin(projectSlug, input.onBehalfOf);
+    const { admin } = this.resolveAdmin(projectSlug, input.onBehalfOf, { requireFresh: true, now });
     if (admin.id !== expectedAdminId) throw new ForbiddenError(NOT_ADMIN, 'not_project_admin');
     const asAdmin: SessionContext = { person: admin, accountLevel: 'user', personId: admin.id };
     const via = { agentGrantId: agent.grant.id };

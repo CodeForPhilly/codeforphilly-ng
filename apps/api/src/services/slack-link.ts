@@ -58,8 +58,12 @@ function hashCode(canonical: string): string {
 }
 
 /** What `GET /api/auth/me` reports to the person themselves: never the Slack user id. */
-export function slackStatus(profile: PrivateProfile | null): { linked: boolean; linkedAt: string | null } {
-  return profile?.slack ? { linked: true, linkedAt: profile.slack.linkedAt } : { linked: false, linkedAt: null };
+export function slackStatus(
+  profile: PrivateProfile | null,
+): { linked: boolean; linkedAt: string | null; via: 'auto' | 'code' | null } {
+  return profile?.slack
+    ? { linked: true, linkedAt: profile.slack.linkedAt, via: profile.slack.via ?? 'code' }
+    : { linked: false, linkedAt: null, via: null };
 }
 
 interface PendingCode {
@@ -184,15 +188,26 @@ export class SlackLinkService {
     this.#void(person.id);
     const linkedAt = now.toISOString();
     // A new link replaces any old one on this account (one Slack user per account).
-    await this.#privateStore.putProfile({ ...profile, slack: { teamId, userId, linkedAt }, updatedAt: linkedAt });
+    // Reconnecting by code is on purpose: it clears any opt-out of the automatic link.
+    await this.#privateStore.putProfile({
+      ...profile,
+      slack: { teamId, userId, linkedAt, via: 'code', verifiedAt: linkedAt },
+      slackAutoLinkOptOutAt: null,
+      updatedAt: linkedAt,
+    });
     return { personSlug: person.slug, linkedAt };
   }
 
-  /** DELETE /api/account/slack-link — clear the caller's link; nothing to do if there is none. */
+  /**
+   * DELETE /api/account/slack-link — clear the caller's link and record the
+   * opt-out, so the automatic link never re-links them (slack-link.md → Opt-out).
+   */
   async unlink(person: Person, now: Date = new Date()): Promise<void> {
     const profile = await this.#privateStore.getProfile(person.id);
-    if (!profile?.slack) return;
-    await this.#privateStore.putProfile({ ...profile, slack: null, updatedAt: now.toISOString() });
+    if (!profile) return;
+    if (!profile.slack && profile.slackAutoLinkOptOutAt) return;
+    const at = now.toISOString();
+    await this.#privateStore.putProfile({ ...profile, slack: null, slackAutoLinkOptOutAt: at, updatedAt: at });
   }
 
   /** Drop a person's live code. */
