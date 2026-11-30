@@ -105,13 +105,9 @@ export function hasDeliverableEmail(profile: PrivateProfile | null | undefined):
   return Boolean(profile?.email) && profile?.emailBounce?.inactive !== true;
 }
 
-/**
- * A verified Slack link on the profile (specs/api/slack-link.md). The field
- * arrives with the Slack-linking plan; until then no profile carries it.
- */
+/** A verified Slack link on the profile (specs/api/slack-link.md). */
 export function hasSlackLink(profile: PrivateProfile | null | undefined): boolean {
-  const slack = (profile as { slack?: unknown } | null | undefined)?.slack;
-  return slack !== undefined && slack !== null;
+  return Boolean(profile?.slack);
 }
 
 /**

@@ -4,12 +4,28 @@ import { references } from '../references.js';
 
 /**
  * The scopes an agent grant may carry — specs/api/agents.md → Grants. There
- * are no others; `moderation:purge` is never implied by another scope and a
- * grant carrying it must also carry `moderation:read` (enforced where grants
- * are minted, not here, so the published contract stays a plain list).
+ * are no others. `moderation:purge` is never implied by another scope and a
+ * grant carrying it must also carry `moderation:read`;
+ * `projects:applications:decide` must also carry `projects:applications:read`
+ * and `slack:link` ({@link AGENT_SCOPE_REQUIRES}). Those rules are enforced
+ * where grants are minted and where the scope is used, not here, so the
+ * published contract stays a plain list.
  */
-export const AGENT_SCOPES = ['moderation:read', 'moderation:vote', 'moderation:purge'] as const;
+export const AGENT_SCOPES = [
+  'moderation:read',
+  'moderation:vote',
+  'moderation:purge',
+  'slack:link',
+  'projects:applications:read',
+  'projects:applications:decide',
+] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
+
+/** The companion scopes a scope cannot be granted (or used) without. */
+export const AGENT_SCOPE_REQUIRES: Readonly<Partial<Record<AgentScope, readonly AgentScope[]>>> = {
+  'moderation:purge': ['moderation:read'],
+  'projects:applications:decide': ['projects:applications:read', 'slack:link'],
+};
 
 /**
  * A scoped API grant for an agent account (an automated moderator) — the

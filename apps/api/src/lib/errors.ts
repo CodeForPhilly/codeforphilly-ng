@@ -68,9 +68,11 @@ export class ForbiddenError extends Error {
 
 /** Thrown when a resource is not found (404). */
 export class ApiNotFoundError extends Error {
-  constructor(message = 'Not found') {
+  readonly code: string;
+  constructor(message = 'Not found', code = 'not_found') {
     super(message);
     this.name = 'ApiNotFoundError';
+    this.code = code;
   }
 }
 
@@ -144,7 +146,7 @@ export function mapError(
   }
 
   if (err instanceof ApiNotFoundError) {
-    void reply.code(404).send(errorResponse('not_found', err.message, traceId));
+    void reply.code(404).send(errorResponse(err.code, err.message, traceId));
     return;
   }
 

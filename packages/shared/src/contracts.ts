@@ -66,7 +66,8 @@ export const SHEET_CONTRACTS = {
   // v1 was hand-authored before contracts were generated; v2 is the first
   // generated version (it adds the evaluatedAt datetime pattern).
   'person-evaluations': { schema: PersonEvaluationSchema, version: 2, title: 'Person evaluation' },
-  'agent-grants': { schema: AgentGrantSchema, version: 1, title: 'Agent grant' },
+  // v2 adds the Slack and applications scopes (specs/api/agents.md → Grants).
+  'agent-grants': { schema: AgentGrantSchema, version: 2, title: 'Agent grant' },
   'spam-purges': { schema: SpamPurgeSchema, version: 1, title: 'Spam purge' },
 } as const satisfies Record<string, SheetContract>;
 

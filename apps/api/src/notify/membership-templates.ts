@@ -7,6 +7,7 @@
  * never turned into a link by us.
  */
 import type {
+  AgentDecisionConfirmation,
   ApplicationDecisionNotification,
   MemberAddedNotification,
   NewApplicationNotification,
@@ -195,5 +196,33 @@ export function renderApplicationDecisionEmail(n: ApplicationDecisionNotificatio
       { link: url, label: 'Open the project' },
     ],
     footer,
+  );
+}
+
+/**
+ * To the project admin an agent named: "The ops bot recorded that you
+ * accepted …", with a link to the Applications screen, so a decision they
+ * did not make surfaces at once (authorization.md → On behalf of a project admin).
+ */
+export function renderAgentDecisionConfirmationEmail(n: AgentDecisionConfirmation, siteHost: string): MembershipEmail {
+  const verb = n.decision === 'accepted' ? 'accepted' : 'closed';
+  const what =
+    n.decision === 'accepted'
+      ? `accepted ${n.applicantName}'s application to ${n.projectTitle}; they are now a member`
+      : `closed ${n.applicantName}'s application to ${n.projectTitle}; they are still following the project`;
+  return renderBlocks(
+    `The ops bot recorded that you ${verb} an application to ${n.projectTitle}`,
+    [
+      { p: `Hi ${n.fullName}, the ops bot (${n.agentName}) recorded in your name that you ${what}.` },
+      {
+        p:
+          "If you didn't say so, tell the organizers. " +
+          (n.decision === 'accepted'
+            ? 'You can undo it by removing the member from the project.'
+            : 'You can undo it by adding the person to the project directly.'),
+      },
+      { link: `${projectUrl(siteHost, n.projectSlug)}/applications`, label: 'Open the Applications screen' },
+    ],
+    `You're receiving this because you are an admin of ${n.projectTitle} and your Slack account is linked to Code for Philly.`,
   );
 }

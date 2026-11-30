@@ -157,3 +157,63 @@ describe('Account — accessibility structure', () => {
     });
   });
 });
+
+describe('Account — Slack row', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const CODE = { code: 'K7QW-4MZP', expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(), botDmUrl: 'https://example.slack.com/app_redirect?channel=UBOT' };
+
+  /** /api/auth/me reports not linked until the code has been issued `pollsUntilLinked` polls ago. */
+  function mockSlack(pollsUntilLinked: number | null) {
+    let issued = false;
+    let polls = 0;
+    const json = (body: unknown, status = 200) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+    const calls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(((input: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${input}`);
+      if (input.startsWith('/api/auth/me')) {
+        if (issued) polls += 1;
+        const linked = issued && pollsUntilLinked !== null && polls > pollsUntilLinked;
+        return json(mockOk({ ...githubPerson, slack: linked ? { linked: true, linkedAt: '2026-11-20T12:00:00Z', via: 'code' } : { linked: false, linkedAt: null, via: null } }));
+      }
+      if (input.startsWith('/api/account/slack-link/code')) {
+        issued = true;
+        return json(mockOk(CODE));
+      }
+      if (input.startsWith('/api/account/slack-link')) return Promise.resolve(new Response(null, { status: 204 }));
+      if (input.startsWith('/api/auth/sessions')) return json(mockOk([]));
+      return Promise.resolve(new Response(null, { status: 404 }));
+    }) as typeof fetch);
+    return calls;
+  }
+
+  it('Connect Slack shows the code and the DM instruction, then turns connected when the bot confirms', async () => {
+    const calls = mockSlack(0);
+    render();
+    const button = await screen.findByRole('button', { name: 'Connect Slack' });
+    button.click();
+    expect(await screen.findByTestId('slack-link-code')).toHaveTextContent('K7QW-4MZP');
+    expect(screen.getByText(/within 10 minutes/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /the ops bot/i })).toHaveAttribute('href', CODE.botDmUrl);
+    await waitFor(() => expect(screen.getByText(/connected to slack ✓ since .* \(by code\)/i)).toBeInTheDocument(), { timeout: 5000 });
+    expect(screen.queryByTestId('slack-link-code')).not.toBeInTheDocument();
+    expect(calls).toContain('POST /api/account/slack-link/code');
+  });
+
+  it('a linked account shows Connected with Disconnect, and never a Slack user id', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(((input: string) => {
+      const body = input.startsWith('/api/auth/me')
+        ? mockOk({ ...githubPerson, slack: { linked: true, linkedAt: '2026-11-20T12:00:00Z', via: 'auto' } })
+        : mockOk([]);
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
+    }) as typeof fetch);
+    render();
+    expect(await screen.findByText(/connected to slack ✓ since .* \(matched automatically\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+    expect(screen.getByText(/act on your replies/i)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bU[A-Z0-9]{6,}\b/);
+  });
+});

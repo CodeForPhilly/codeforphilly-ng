@@ -165,7 +165,7 @@ Only `/api/**` requests are counted. The SPA shell, its assets, and image thumbn
 - Unauthenticated reads: 300 requests / minute / IP
 - Authenticated reads: 300 requests / minute / account
 - Writes: 30 requests / minute / account (30 / minute / IP when anonymous)
-- Credential endpoints: 20 requests / minute / IP. These are the routes that accept or mint a credential: `POST /api/auth/login`, `/api/auth/github/start` and `/callback`, `/api/auth/link-github`, `/api/auth/password-reset/*`, and `POST /api/account-claim/by-password`. Session reads such as `GET /api/auth/me` (called on every page load) and `/api/auth/refresh` are ordinary reads.
+- Credential endpoints: 20 requests / minute / IP. These are the routes that accept or mint a credential: `POST /api/auth/login`, `/api/auth/github/start` and `/callback`, `/api/auth/link-github`, `/api/auth/password-reset/*`, `POST /api/account-claim/by-password`, and the Slack linking pair `POST /api/account/slack-link/code` and `POST /api/agent/slack-links` ([slack-link.md](slack-link.md)). Session reads such as `GET /api/auth/me` (called on every page load) and `/api/auth/refresh` are ordinary reads.
 
 Per-IP caps assume the gateway delivers the real client address in the first `X-Forwarded-For` hop (the NodeBalancer speaks PROXY protocol to Envoy — cfp-live-cluster #203).
 

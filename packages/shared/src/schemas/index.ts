@@ -55,7 +55,7 @@ export { RevocationSchema } from './revocation.js';
 export type { Revocation } from './revocation.js';
 
 export { PrivateProfileSchema } from './private-profile.js';
-export type { PrivateProfile, Newsletter, GitHubFacts, EmailBounce } from './private-profile.js';
+export type { PrivateProfile, Newsletter, GitHubFacts, EmailBounce, SlackLink } from './private-profile.js';
 
 export { LegacyPasswordCredentialSchema } from './legacy-password-credential.js';
 export type { LegacyPasswordCredential } from './legacy-password-credential.js';
@@ -79,7 +79,7 @@ export {
 } from './person-evaluation.js';
 export type { PersonEvaluation, EvaluatorKind } from './person-evaluation.js';
 
-export { AgentGrantSchema, AgentGrantSecretSchema, AGENT_SCOPES } from './agent-grant.js';
+export { AgentGrantSchema, AgentGrantSecretSchema, AGENT_SCOPES, AGENT_SCOPE_REQUIRES } from './agent-grant.js';
 export type { AgentGrant, AgentGrantSecret, AgentScope } from './agent-grant.js';
 
 export {

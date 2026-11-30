@@ -117,6 +117,20 @@ export const EnvSchema = z.object({
    * See specs/api/webhooks.md.
    */
   POSTMARK_WEBHOOK_SECRET: z.string().min(16).optional(),
+  /**
+   * The Slack workspace id (`T…`) the site serves. A Slack link or an
+   * agent's on-behalf decision naming another workspace is refused; unset,
+   * no link can be made (specs/api/slack-link.md).
+   */
+  SLACK_TEAM_ID: z.string().regex(/^T[A-Z0-9]+$/).optional(),
+  /**
+   * The site's own read-only Slack token (scopes users:read,
+   * users:read.email), used only for the automatic Slack link
+   * (specs/api/slack-link.md → Automatic link). Unset → automatic linking is off.
+   */
+  SLACK_BOT_TOKEN: z.string().startsWith('xoxb-').optional(),
+  /** Optional link that opens a DM with the ops bot, for the Account screen. */
+  SLACK_OPS_BOT_DM_URL: z.url().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -159,6 +173,9 @@ export const envJsonSchema = {
     POSTMARK_SERVER_TOKEN: { type: 'string' },
     POSTMARK_MESSAGE_STREAM: { type: 'string', default: 'outbound' },
     POSTMARK_WEBHOOK_SECRET: { type: 'string', minLength: 16 },
+    SLACK_TEAM_ID: { type: 'string', pattern: '^T[A-Z0-9]+$' },
+    SLACK_BOT_TOKEN: { type: 'string', pattern: '^xoxb-' },
+    SLACK_OPS_BOT_DM_URL: { type: 'string', pattern: '^https://' },
     CFP_NOTIFICATION_FROM: {
       type: 'string',
       default: 'Code for Philly <notifications@codeforphilly.org>',

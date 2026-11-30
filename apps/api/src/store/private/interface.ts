@@ -14,6 +14,8 @@ export interface PrivateIndices {
   readonly byUnsubscribeToken: Map<string, string>;
   /** personId → LegacyPasswordCredential */
   readonly legacyPasswordByPersonId: Map<string, LegacyPasswordCredential>;
+  /** `${teamId}:${userId}` → personId, from `slack` on profiles (specs/data-model.md). */
+  readonly bySlackUserId: Map<string, string>;
 }
 
 /**
@@ -54,9 +56,13 @@ export interface PrivateStore {
 
   // --- Profiles ---
   getProfile(personId: string): Promise<PrivateProfile | null>;
+  /** The in-memory profile, synchronously (for checks that run under the write lock). */
+  peekProfile(personId: string): PrivateProfile | null;
   putProfile(profile: PrivateProfile): Promise<void>;
   deleteProfile(personId: string): Promise<void>;
   findPersonIdByEmail(email: string): Promise<string | null>;
+  /** The person whose verified Slack link is this workspace's user, or null. */
+  findPersonIdBySlackUser(teamId: string, userId: string): string | null;
   listAllProfiles(): AsyncIterable<PrivateProfile>;
 
   // --- Legacy passwords ---

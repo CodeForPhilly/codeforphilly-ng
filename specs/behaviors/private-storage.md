@@ -75,7 +75,7 @@ the agent account deletes its lines with the rest of its private data.
     "status": "ok", "checkedAt": "2026-09-18T20:00:00Z"
   },
   "lastSlackSsoAt": "2026-09-18T01:12:00Z",
-  "slack": { "teamId": "T…", "userId": "U…", "linkedAt": "2026-11-20T…" },
+  "slack": { "teamId": "T…", "userId": "U…", "linkedAt": "2026-11-20T…", "via": "auto", "verifiedAt": "2026-11-20T…" },
   "emailBounce": { "type": "HardBounce", "bouncedAt": "2026-09-10T...", "description": "…", "inactive": true },
   "updatedAt": "2026-05-15T18:42:00Z"
 }
@@ -83,7 +83,8 @@ the agent account deletes its lines with the rest of its private data.
 
 `slack` is optional: the verified link to a Slack user, set and cleared only by
 [api/slack-link.md](../api/slack-link.md); it is what an agent's Slack user id
-resolves through. The other three trailing fields are optional and exist for
+resolves through. `slackAutoLinkOptOutAt` (optional) records that the member
+disconnected, so the automatic link leaves them alone. The other three trailing fields are optional and exist for
 staff moderation ([api/moderation.md](../api/moderation.md)):
 
 - `github` — what GitHub said about the linked account, captured at every GitHub

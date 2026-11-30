@@ -89,6 +89,9 @@ const CREDENTIAL_PATHS = [
   '/api/auth/link-github',
   '/api/auth/password-reset/',
   '/api/account-claim/by-password',
+  // The Slack linking pair mints and accepts a one-time code (slack-link.md).
+  '/api/account/slack-link/code',
+  '/api/agent/slack-links',
 ];
 
 function pathOf(url: string): string {

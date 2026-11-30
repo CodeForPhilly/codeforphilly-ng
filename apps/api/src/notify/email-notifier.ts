@@ -14,6 +14,7 @@ import type {
   EventReminderNotification,
   EventRsvpNotification,
   EventUpdatedNotification,
+  AgentDecisionConfirmation,
   ApplicationDecisionNotification,
   MemberAddedNotification,
   NewApplicationNotification,
@@ -34,6 +35,7 @@ import {
   renderWelcomeEmail,
 } from './templates.js';
 import {
+  renderAgentDecisionConfirmationEmail,
   renderApplicationDecisionEmail,
   renderMemberAddedEmail,
   renderNewApplicationEmail,
@@ -90,6 +92,15 @@ export class EmailNotifier implements Notifier {
       return { delivered: false };
     }
     return this.#deliver('application notice', ctx, n.email, renderNewApplicationEmail(n, this.#siteHost));
+  }
+
+  async notifyAgentDecisionConfirmation(n: AgentDecisionConfirmation): Promise<{ delivered: boolean }> {
+    const ctx = { kind: `application.agent-${n.decision}`, project: n.projectSlug };
+    if (!n.email) {
+      this.#log.warn(ctx, 'agent decision confirmation: no email address; skipped');
+      return { delivered: false };
+    }
+    return this.#deliver('agent decision confirmation', ctx, n.email, renderAgentDecisionConfirmationEmail(n, this.#siteHost));
   }
 
   async notifyApplicationDecision(n: ApplicationDecisionNotification): Promise<{ delivered: boolean }> {

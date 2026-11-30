@@ -14,6 +14,11 @@ import type {
 } from '@cfp/shared/schemas';
 import type { PrivateIndices, PrivateStore, PrivateStoreTx } from './interface.js';
 
+/** The `bySlackUserId` key: one site account per Slack user within a workspace. */
+export function slackKey(teamId: string, userId: string): string {
+  return `${teamId}:${userId}`;
+}
+
 /**
  * Shared in-memory state and logic for both PrivateStore backends.
  *
@@ -34,6 +39,7 @@ export abstract class BasePrivateStore implements PrivateStore {
     byEmail: new Map(),
     byUnsubscribeToken: new Map(),
     legacyPasswordByPersonId: this.legacyPasswords,
+    bySlackUserId: new Map(),
   };
 
   /** Fetch the raw bytes of a .jsonl file by key. Return null if absent. */
@@ -84,6 +90,7 @@ export abstract class BasePrivateStore implements PrivateStore {
   private rebuildIndices(): void {
     this.indices.byEmail.clear();
     this.indices.byUnsubscribeToken.clear();
+    this.indices.bySlackUserId.clear();
     this.grantIdByHash.clear();
     for (const secret of this.grantSecrets.values()) this.grantIdByHash.set(secret.tokenHash, secret.grantId);
 
@@ -93,10 +100,17 @@ export abstract class BasePrivateStore implements PrivateStore {
       if (token) {
         this.indices.byUnsubscribeToken.set(token, profile.personId);
       }
+      if (profile.slack) {
+        this.indices.bySlackUserId.set(slackKey(profile.slack.teamId, profile.slack.userId), profile.personId);
+      }
     }
   }
 
   async getProfile(personId: string): Promise<PrivateProfile | null> {
+    return this.profiles.get(personId) ?? null;
+  }
+
+  peekProfile(personId: string): PrivateProfile | null {
     return this.profiles.get(personId) ?? null;
   }
 
@@ -115,6 +129,10 @@ export abstract class BasePrivateStore implements PrivateStore {
 
   async findPersonIdByEmail(email: string): Promise<string | null> {
     return this.indices.byEmail.get(email.toLowerCase()) ?? null;
+  }
+
+  findPersonIdBySlackUser(teamId: string, userId: string): string | null {
+    return this.indices.bySlackUserId.get(slackKey(teamId, userId)) ?? null;
   }
 
   async *listAllProfiles(): AsyncIterable<PrivateProfile> {

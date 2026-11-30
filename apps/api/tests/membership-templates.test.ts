@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  renderAgentDecisionConfirmationEmail,
   renderMemberAddedEmail,
   renderNewNeedEmail,
   renderProjectUpdateEmail,
@@ -40,5 +41,21 @@ describe('membership email templates', () => {
     expect(e.html).not.toContain('<script>');
     expect(e.html).toContain('&lt;script&gt;');
     expect(e.html).not.toContain('href="https://spam.example"');
+  });
+
+  it('the agent decision confirmation tells the admin what was recorded in their name, and how to undo it', () => {
+    const accepted = renderAgentDecisionConfirmationEmail(
+      { ...base, applicantName: 'Cam Applicant', decision: 'accepted', agentName: 'Example Bot' },
+      HOST,
+    );
+    expect(accepted.subject).toBe('The ops bot recorded that you accepted an application to Proj');
+    expect(accepted.text).toContain("recorded in your name that you accepted Cam Applicant's application to Proj");
+    expect(accepted.text).toContain('removing the member');
+    expect(accepted.text).toContain('https://example.org/projects/proj/applications');
+    const closed = renderAgentDecisionConfirmationEmail(
+      { ...base, applicantName: 'Cam Applicant', decision: 'closed', agentName: 'Example Bot' },
+      HOST,
+    );
+    expect(closed.text).toContain('adding the person to the project directly');
   });
 });

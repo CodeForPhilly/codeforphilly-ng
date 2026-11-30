@@ -8,7 +8,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { openRepo } from 'gitsheets';
 import { expect } from 'vitest';
 
@@ -59,6 +59,8 @@ export async function startAgentTestEnv(opts: {
   records: Record<string, Rec[]>;
   profiles?: Rec[];
   env?: Record<string, string>;
+  /** A logger for the app (default: none), e.g. one writing to a capture stream. */
+  logger?: FastifyServerOptions['logger'];
   /** More seeding in the same commit (attachments, raw files). */
   extra?: (tx: Parameters<Parameters<Awaited<ReturnType<typeof openRepo>>['transact']>[1]>[0]) => Promise<void>;
 }): Promise<AgentTestEnv> {
@@ -80,7 +82,7 @@ export async function startAgentTestEnv(opts: {
     );
   }
   const app = await buildApp({
-    serverOptions: { logger: false },
+    serverOptions: { logger: opts.logger ?? false },
     overrideEnv: {
       CFP_DATA_REPO_PATH: dataRepo.path,
       STORAGE_BACKEND: 'filesystem',

@@ -50,17 +50,27 @@ not a stored log):
 
 | Type | When (`at`) |
 | ---- | ----------- |
-| `application.visible` | the application's `visibleAt` arrived (admins were notified) |
+| `application.visible` | admins were notified (`notifiedAt`: at once, or when a held application's hold ended) |
 | `application.reminder` | the 14-day reminder went out (`remindedAt`) |
 | `application.accepted` | accepted (`decidedAt`), with `decidedBy` and `decidedVia` |
 | `application.closed` | closed (`closedAt`), with `closedBy` and, for an admin close, `decidedBy` |
 
+- `application` also carries `decidedBy` (`{ slug, fullName }`, or `null`),
+  `decidedVia` and `closedBy`, as they stand now.
 - `admins` lists the project's active admins; `slackUserId` is set only for an
-  admin with a verified [Slack link](slack-link.md). No email address, ever.
+  admin with a verified [Slack link](slack-link.md) (an automatic link
+  unverified for more than 7 days does not count). Building the feed may
+  link or re-verify a few admins automatically
+  ([slack-link.md → When it runs](slack-link.md#when-it-runs)). No email
+  address, ever.
 - Applications from deactivated applicants produce no events, and their
   earlier events drop out of the feed.
 - Ordered by `at`, then record id. The cursor is stable across restarts
-  (it encodes the last `at` and id).
+  (it encodes the last `at` and id). `metadata.next` is the cursor to pass
+  next time: the last event's, or, when there are none, the position reached,
+  so it is never `null`.
+- An event appears once it is a minute old, so a write whose timestamp was
+  taken just before it committed cannot land behind a cursor already read.
 
 ## POST /api/agent/applications/:projectSlug/:personSlug/decision
 
@@ -81,7 +91,7 @@ Records an accept or a close that a project admin made in Slack.
 | Field | Required | Notes |
 | ----- | -------- | ----- |
 | decision | yes | `accept` \| `close` |
-| onBehalfOf | yes | The Slack user who decided. Must resolve through a verified link to a person who is, now, an active project admin of `:projectSlug` ([authorization.md → On behalf of a project admin](../behaviors/authorization.md#on-behalf-of-a-project-admin)). |
+| onBehalfOf | yes | The Slack user who decided; `slackTeamId` must be the workspace the site serves. An automatic link more than 24 hours past its `verifiedAt` is re-verified first ([slack-link.md → Re-verification](slack-link.md#re-verification)). Must resolve through a verified link to a person who is, now, an active project admin of `:projectSlug` ([authorization.md → On behalf of a project admin](../behaviors/authorization.md#on-behalf-of-a-project-admin)). |
 | role, fillRoleIds | no | As for the site's accept ([projects-applications.md](projects-applications.md)). |
 | note | no | For `close`: emailed to the applicant, never stored. |
 
@@ -100,8 +110,13 @@ screen.
 
 ### Errors
 
+- `401 unauthenticated` — no grant with `projects:applications:decide`, or a
+  grant that holds it without `projects:applications:read` and `slack:link`
+  (refused at use as well as at mint)
 - `403 forbidden` (`error.code = "not_project_admin"`) — the Slack user is not
-  linked, or the linked person is not an active admin of this project
+  linked (or names another workspace), the linked person is not an active
+  admin of this project, or an automatic link failed or could not get its
+  re-verification
 - `404 not_found` — no open, visible application from that person
 - `429 rate_limited` — more than 30 decisions per agent in 24 hours
 

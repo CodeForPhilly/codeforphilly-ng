@@ -943,7 +943,20 @@ export interface MemberDetail {
 
 // --- Agents and the spam-purge log (specs/api/agents.md) -------------------
 
-export type AgentScope = 'moderation:read' | 'moderation:vote' | 'moderation:purge';
+export type AgentScope =
+  | 'moderation:read'
+  | 'moderation:vote'
+  | 'moderation:purge'
+  | 'slack:link'
+  | 'projects:applications:read'
+  | 'projects:applications:decide';
+
+/** POST /api/account/slack-link/code — specs/api/slack-link.md. */
+export interface SlackLinkCode {
+  code: string;
+  expiresAt: string;
+  botDmUrl: string | null;
+}
 
 export interface AgentGrantView {
   readonly id: string;
@@ -1282,6 +1295,12 @@ export const api = {
     sessions: (): Promise<SuccessEnvelope<SessionListItem[]>> => request(`/api/auth/sessions`),
     revokeSession: (jti: string): Promise<void> =>
       request(`/api/auth/sessions/${encodeURIComponent(jti)}/revoke`, { method: 'POST' }),
+  },
+  slackLink: {
+    /** A one-time code to DM to the ops bot; any earlier one is void. */
+    issueCode: (): Promise<SuccessEnvelope<SlackLinkCode>> =>
+      request(`/api/account/slack-link/code`, { method: 'POST' }),
+    disconnect: (): Promise<void> => request(`/api/account/slack-link`, { method: 'DELETE' }),
   },
   accountClaim: {
     candidates: (): Promise<SuccessEnvelope<AccountClaimCandidatesPayload>> =>

@@ -181,6 +181,9 @@ Runtime configuration (sealed-secrets in our cluster):
 | `SAML_PRIVATE_KEY` / `SAML_CERTIFICATE` | Slack SAML IdP cert chain — see [api/saml.md](api/saml.md) |
 | `SAML_ENTITY_ID` | Optional. Stable SAML IdP entity ID / assertion `Issuer` (default `https://codeforphilly.org/api/saml/slack/metadata`). Deliberately independent of `CFP_SITE_HOST` so cutover doesn't change the identifier Slack has on file — see [api/saml.md#idp-identity-and-hosts](api/saml.md#idp-identity-and-hosts). |
 | `SLACK_TEAM_HOST` | Slack workspace host (default `codeforphilly.slack.com`). Used by the `/chat` redirect ([api/chat](screens/chat.md)) and the SAML SP entity binding (ACS URL, NameQualifier). Never used for our own IdP entity ID or endpoint URLs. |
+| `SLACK_TEAM_ID` | The Slack workspace id (`T…`) the site serves. A [Slack link](api/slack-link.md) or an agent's on-behalf decision naming another workspace is refused; unset, no link can be made. |
+| `SLACK_BOT_TOKEN` | Optional secret. The site's own read-only Slack token (scopes `users:read`, `users:read.email`), used only for the [automatic Slack link](api/slack-link.md#automatic-link). Unset, the automatic link is off and code links still work. |
+| `SLACK_OPS_BOT_DM_URL` | Optional. A link that opens a direct message with the ops bot; the Account screen's Slack row links the bot's name to it. |
 | `POSTMARK_SERVER_TOKEN` | Optional. When set, mutates the notifier from the no-op `LoggingNotifier` to the live `EmailNotifier` (Postmark transport). |
 | `POSTMARK_MESSAGE_STREAM` | Optional. Postmark message stream for outbound mail (default `outbound`). |
 | `CFP_NOTIFICATION_FROM` | Required when `POSTMARK_SERVER_TOKEN` is set; the `From:` address on outbound mail. |
