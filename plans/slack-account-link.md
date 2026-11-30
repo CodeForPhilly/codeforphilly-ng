@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: done
 depends: []
 specs:
   - specs/api/slack-link.md
@@ -82,9 +82,9 @@ punctuation-normalised handle matching.
 - [ ] `agent-grants/v2` adopted and mirrored; CI passes
 - [x] Browser: Account → Connect Slack shows a code; redeeming it with a test grant via the API turns the row to "Connected"
 - [ ] End to end with the ops bot in the real workspace (awaits the bot PR)
-- [ ] Tests (automatic): both matches link (`via: auto`); an email match with a different handle, a handle match with a different email, a guest, a bot, a deleted user and another workspace do not; no token → no attempt
-- [ ] Tests (automatic): a Slack error or rate limit fails closed without failing the request that triggered it; a member who disconnected is not re-linked automatically and can reconnect by code
-- [ ] Tests (automatic): a re-check that no longer matches removes the link and the on-behalf decision is refused `not_project_admin`; the email never appears in logs or responses
+- [x] Tests (automatic): both matches link (`via: auto`); an email match with a different handle, a handle match with a different email, a guest, a bot, a deleted user and another workspace do not; no token → no attempt
+- [x] Tests (automatic): a Slack error or rate limit fails closed without failing the request that triggered it; a member who disconnected is not re-linked automatically and can reconnect by code
+- [x] Tests (automatic): a re-check that no longer matches removes the link and the on-behalf decision is refused `not_project_admin`; the email never appears in logs or responses
 - [x] `npm run type-check && npm run lint && npm test` clean
 
 ## Risks / unknowns
@@ -93,6 +93,47 @@ punctuation-normalised handle matching.
 - **Bot compromise.** A stolen `slack:link` token cannot link anyone without a code only the signed-in person sees.
 
 ## Notes
+
+- **Reopened and closed again on PR #270 for the automatic link**
+  (operator-approved). Spec in `docs(specs): link Slack accounts
+  automatically…`; the earlier Notes below still describe the code path.
+- **When it runs, and why.** At Slack SAML sign-in (the moment the site knows
+  the person is entering Slack; delayed a minute because a first sign-in
+  creates the Slack account only after Slack consumes the assertion, and it
+  clears a cached no-match); on `/me` (what the Account screen reads; waits
+  at most 1.5 s so a slow Slack never slows page loads, and only when
+  nothing is cached, so it is not a lookup per page view); when the feed
+  needs an admin's Slack id (the one consumer that needs it; at most 5 per
+  request). No sweep: the site never fans out across members.
+- **Budget and cache** (in memory, reset on restart): 20 Slack calls a
+  minute site-wide, under `users.lookupByEmail`'s rate tier; a Slack 429
+  stops all calls for its Retry-After; over-budget calls are skipped, not
+  queued. No-match cached 24 h, errors 15 min; one lookup per person at a time.
+- **Re-verification ages.** An automatic link is re-checked when used past
+  24 h, and always before an on-behalf decision (mismatch → link removed and
+  `403 not_project_admin`; Slack unavailable → refused the same way, link
+  kept; the decision service re-checks freshness under the write lock). The
+  feed keeps using a link it could not re-check for up to 7 days, then
+  carries `slackUserId: null` until a re-check succeeds. Code links are not
+  re-checked.
+- **Exact matching only.** No case folding or punctuation normalising (the
+  coordinator measured 298 members who would match only if dots and
+  underscores were ignored). Widening that is a possible later change and
+  would need its own spec decision.
+- **Opt-out.** Disconnect records `slackAutoLinkOptOutAt` even when there was
+  no link; a code link clears it. A re-check mismatch removes the link but
+  does not record an opt-out.
+- **Not verified against real Slack.** Every test uses a fake directory; the
+  fetch client is tested against a fake `fetch`. Untested in the real
+  workspace: field values (`team_id` on an Enterprise Grid install, handle
+  spelling), the real rate tier, and whether members can change their
+  handle or email.
+- The profile rewrites (GitHub email change, claim, claim merge, staff email
+  edit) carry the opt-out as well as the link. An email change does not drop
+  an automatic link at once; its next re-check uses the new email and
+  removes it if it no longer matches.
+- Gate at this commit's tree: check-contracts, type-check, lint, tests
+  (API 71 files / 849, web 36 / 218, shared 5 / 120) and `npm run build` clean.
 
 - **Two criteria open.** `agent-grants/v2` is generated, published in
   `contracts/` and mirrored into `apps/api/gitsheets/` (vendored with
@@ -133,6 +174,10 @@ punctuation-normalised handle matching.
   (API 68 files / 807, web 36 / 218, shared 5 / 120) clean.
 
 ## Follow-ups
+
+- Deploy: create the site's own Slack app with `users:read` and
+  `users:read.email`, install it, and set `SLACK_BOT_TOKEN` in the sealed
+  Secret; spot-check one automatic link on sandbox.
 
 - codeforphilly-data: adopt `agent-grants/v2` on `empty`, `fixture`,
   `legacy-import`, then `published` at release (no migration: v2 only widens
