@@ -43,6 +43,10 @@ const SlackLinkSchema = z.object({
   teamId: z.string().regex(/^[A-Z0-9]{2,32}$/),
   userId: z.string().regex(/^[A-Z0-9]{2,32}$/),
   linkedAt: z.string().datetime({ offset: true }),
+  /** How it was made: the site matched email and handle, or the member sent a code. Absent → `code`. */
+  via: z.enum(['auto', 'code']).optional(),
+  /** When an automatic link was last re-checked against Slack (and when a code link was made). */
+  verifiedAt: z.string().datetime({ offset: true }).optional(),
 });
 
 export const PrivateProfileSchema = z.object({
@@ -55,6 +59,8 @@ export const PrivateProfileSchema = z.object({
   lastSlackSsoAt: z.string().datetime({ offset: true }).nullable().optional(),
   emailBounce: EmailBounceSchema.nullable().optional(),
   slack: SlackLinkSchema.nullable().optional(),
+  /** The member disconnected Slack: the automatic link never re-links them. Cleared by a code link. */
+  slackAutoLinkOptOutAt: z.string().datetime({ offset: true }).nullable().optional(),
   updatedAt: z.string().datetime({ offset: true }),
 });
 
