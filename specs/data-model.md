@@ -207,14 +207,14 @@ is (its hash is private — [private-storage.md](behaviors/private-storage.md)).
 
 **Sheet:** `agent-grants`
 **Path template:** `agent-grants/${personSlug}/${id}.toml`
-**Contract:** `codeforphilly.org/agent-grants/v2` (v2 adds the Slack and applications scopes)
+**Contract:** `codeforphilly.org/agent-grants/v3` (v2 added the Slack and applications scopes; v3 adds `account-claims:read`)
 
 | Field | Type | Notes |
 | ------- | ------ | ------- |
 | id | uuid | |
 | personSlug | string | the agent account. Follows renames like other slug references. |
 | label | string | 1–80 chars; what and where (e.g. "ops bot, host vm-1") |
-| scopes | string[] | from the scope table in [api/agents.md → Grants](api/agents.md#grants): `moderation:read`, `moderation:vote`, `moderation:purge`, `slack:link`, `projects:applications:read`, `projects:applications:decide`; `moderation:purge` requires `moderation:read`, `projects:applications:decide` requires `projects:applications:read` and `slack:link` |
+| scopes | string[] | from the scope table in [api/agents.md → Grants](api/agents.md#grants): `moderation:read`, `moderation:vote`, `moderation:purge`, `slack:link`, `projects:applications:read`, `projects:applications:decide`, `account-claims:read`; `moderation:purge` requires `moderation:read`, `projects:applications:decide` requires `projects:applications:read` and `slack:link` |
 | createdAt | iso8601 | |
 | createdBySlug | string | the administrator who minted it |
 | expiresAt | iso8601 | at most 180 days after `createdAt` |

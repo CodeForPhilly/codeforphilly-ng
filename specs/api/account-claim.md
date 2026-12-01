@@ -212,7 +212,9 @@ Same shape as `/api/account-claim/request-staff-review`. The difference: the use
 
 ### GET /api/staff/account-claim/queue
 
-Lists pending `AccountClaimRequest` records.
+Lists pending (`status = open`) `AccountClaimRequest` records, oldest first,
+with what a reviewer needs to judge each one without leaving the page
+([screens/staff-account-claim-queue.md](../screens/staff-account-claim-queue.md)).
 
 ```json
 {
@@ -220,17 +222,46 @@ Lists pending `AccountClaimRequest` records.
   "data": [
     {
       "requestId": "...",
+      "type": "pre-onboarding" | "post-onboarding-merge",
       "claimedSlug": "janedoe",
       "claimedPersonId": "01951a3c-...",
-      "requesterGithubLogin": "janedoe",
+      "claimedPerson": {
+        "slug": "janedoe",
+        "fullName": "Jane Doe",
+        "createdAt": "2017-03-02T00:00:00Z",
+        "imported": true,
+        "githubLogin": null,
+        "memberOfCount": 3,
+        "isAgent": false
+      },
+      "requesterGithubLogin": "janedoe-gh",
       "requesterPersonId": null,
+      "requesterPerson": null,
       "evidence": "...",
-      "submittedAt": "...",
-      "type": "pre-onboarding" | "post-onboarding-merge"
+      "submittedAt": "..."
     }
   ]
 }
 ```
+
+- `claimedSlug` is the text the requester typed, as typed.
+- `claimedPerson` is the member the request would act on, as that member
+  stands now (by `claimedPersonId`, so a rename since the request shows the
+  current slug). It is `null` when `claimedPersonId` is `null` (no member had
+  that username when the request was made) or that member no longer exists or
+  is deactivated: approve would refuse such a request (`422`), so the reviewer
+  denies it instead.
+  - `imported` is `true` for a member carried over from the old site
+    (`legacyId` set).
+  - `githubLogin` is the GitHub login the member is already linked to, or
+    `null`. A linked member cannot be claimed (approve returns `409
+    already_claimed`).
+  - `memberOfCount` counts the projects they are a member of.
+  - `isAgent` is `true` for an [agent account](agents.md#the-agent-account),
+    which approve refuses (`409 agent_account`).
+- `requesterPerson` is, for a post-onboarding merge, the signed-in account the
+  requester made since (`{ slug, fullName, createdAt }`), the one approve
+  merges away; `null` for pre-onboarding, or if that account is gone.
 
 ### POST /api/staff/account-claim/:requestId/approve
 
@@ -245,7 +276,61 @@ Audit-logged via commit trailers (`Action: account-claim.approve`, `Subject-Slug
 
 ### POST /api/staff/account-claim/:requestId/deny
 
-Mark the request denied. Optionally include a denial reason that's emailed to the requester.
+Mark the request denied. The optional `reason` is stored on the private
+request (`reviewedReason`) and nowhere else: no email goes to the requester
+(a pre-onboarding request holds no address for them, only the contact they
+wrote in their evidence), so staff who want the requester to know reach them
+through that contact. Emailing a denial is
+[deferred](../deferred.md#denial-email-for-account-claim-requests).
+
+The approve `reason`, by contrast, becomes the public commit's `Reason:`
+trailer, so it must not repeat anything private from the evidence.
+
+## GET /api/agent/account-claims
+
+Pending claim requests for an [agent](agents.md) holding
+`account-claims:read`, so the org's ops bot can tell staff a request is
+waiting. It is an alert feed, not a review surface: staff review on the
+[queue screen](../screens/staff-account-claim-queue.md). Signed-in people,
+staff included, and callers without the scope get `401`, like the other
+agent endpoints ([agent-applications.md](agent-applications.md)).
+
+### Response — 200
+
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "requestId": "...",
+      "type": "pre-onboarding",
+      "submittedAt": "2026-11-02T15:04:05Z",
+      "claimedText": "janedoe",
+      "resolves": true,
+      "claimedPersonSlug": "janedoe",
+      "requesterGithubLogin": "janedoe-gh"
+    }
+  ],
+  "metadata": { "timestamp": "...", "count": 1 }
+}
+```
+
+- Open requests only, oldest first, all of them (the queue is short; no
+  paging).
+- `resolves` and `claimedPersonSlug` follow the staff queue's
+  `claimedPerson`: `claimedPersonSlug` is that member's current slug, or
+  `null` when `resolves` is `false`.
+- `claimedText` is the typed text when it has the shape of a username
+  ([slug-handles.md](../behaviors/slug-handles.md)), and `null` otherwise:
+  a requester may type an old email address or a sentence into that field,
+  and neither leaves the site.
+- Nothing else. Never the evidence, the staff note, the requester's or the
+  member's email, the requester's GitHub id, the requester's person id, or
+  anything from a private profile.
+
+### Errors
+
+- `401 unauthenticated` — no agent grant with `account-claims:read`
 
 ## Notes
 
@@ -260,3 +345,5 @@ Mark the request denied. Optionally include a denial reason that's emailed to th
 - [behaviors/private-storage.md](../behaviors/private-storage.md)
 - [behaviors/authorization.md](../behaviors/authorization.md) — staff endpoints require `staff` or `administrator`
 - [screens/account-claim.md](../screens/account-claim.md)
+- [screens/staff-account-claim-queue.md](../screens/staff-account-claim-queue.md)
+- [api/agents.md](agents.md) — the `account-claims:read` scope
