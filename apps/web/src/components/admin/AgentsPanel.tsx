@@ -219,6 +219,7 @@ const SCOPE_LABEL: Record<AgentScope, string> = {
   'slack:link': 'link members’ Slack accounts',
   'projects:applications:read': 'read application events',
   'projects:applications:decide': 'record an admin’s accept or close',
+  'account-claims:read': 'see pending account claims (no evidence)',
 };
 
 /** Mint form + the purge second confirm + the token-once dialog. */
@@ -242,6 +243,7 @@ function MintGrantDialog({
     'slack:link': false,
     'projects:applications:read': false,
     'projects:applications:decide': false,
+    'account-claims:read': false,
   });
   const [confirmPurge, setConfirmPurge] = useState(false);
   const mint = useMutation({

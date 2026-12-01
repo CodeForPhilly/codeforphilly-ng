@@ -99,7 +99,18 @@ sheet.
   - "Sign out" → calls `POST /api/auth/logout`, redirects to `/`
 - **Staff:** Same dropdown plus a "Staff tools" section:
   - "Manage tags" → `/tags?staff=true`
+  - "Members roster" → `/admin/members` ([admin-members.md](../screens/admin-members.md))
+  - "Account claims" → `/staff/account-claim`
+    ([staff-account-claim-queue.md](../screens/staff-account-claim-queue.md)),
+    followed by the number of pending requests when it is above zero
+    (from `GET /api/staff/account-claim/queue`, refreshed at most once a
+    minute and after each decision on the queue screen)
   - "Recent staff actions" → deferred placeholder
+
+  While any request is pending, the account-menu button carries the same
+  count as a small badge, and its accessible name adds ", N account claims
+  pending", so a staff member sees a waiting request without opening the
+  menu. Members who are not staff never fetch the queue and never see either.
 - **Administrator:** Staff items plus "Admin" section:
   - "Manage members" → `/members?staff=true&accountLevel=all`
 

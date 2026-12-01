@@ -111,6 +111,11 @@ When a deferred item is promoted, move it from this file into the relevant spec,
 - **What:** Using the same verified Slack link and on-behalf-of pattern for other admin acts (stale-need reminders answered in Slack, staff review of new projects, the spam queue).
 - **Why deferred:** Each act needs its own scope and spec change ([authorization.md](behaviors/authorization.md#on-behalf-of-a-project-admin)); applications are the first.
 
+### Denial email for account-claim requests
+
+- **What:** Emailing the requester the staff note when a claim request is denied ([api/account-claim.md](api/account-claim.md#post-apistaffaccount-claimrequestiddeny)).
+- **Why deferred:** A pre-onboarding request stores no address for the requester, only the contact they wrote in their evidence. Sending one means keeping the requester's verified GitHub email on the request first. Until then staff reply through that contact, and the queue screen says so.
+
 ### Project comments
 
 - **What:** Inline comments on project pages (the `Comment::class` references in laddr's Project model). Largely commented-out in the template even in laddr — the feature was half-built.

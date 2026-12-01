@@ -26,6 +26,11 @@ close on that admin's behalf ([agent-applications.md](agent-applications.md)).
 That last is the only scope that acts for a person
 ([authorization.md → On behalf of a project admin](../behaviors/authorization.md#on-behalf-of-a-project-admin)).
 
+It can tell staff that an account-claim request is waiting: it reads the
+pending requests (which member, which GitHub login, when) but not the
+requester's evidence, and it never approves or denies one; staff do that on
+the [queue screen](../screens/staff-account-claim-queue.md).
+
 The first agent is Code for Philly's ops bot. The site does not care what runs
 behind a grant; it cares that the grant is narrow, attributable and revocable.
 
@@ -91,6 +96,7 @@ and a hard expiry.
 | `slack:link` | `POST /api/agent/slack-links`: redeem a member's linking code ([slack-link.md](slack-link.md)). |
 | `projects:applications:read` | `GET /api/agent/events`: application events with the offer text and the admins' linked Slack ids ([agent-applications.md](agent-applications.md)). |
 | `projects:applications:decide` | `POST /api/agent/applications/:projectSlug/:personSlug/decision`: accept or close an open application on a named, verified project admin's behalf. Requires `projects:applications:read` and `slack:link`. |
+| `account-claims:read` | `GET /api/agent/account-claims`: the pending account-claim requests, reduced to what an alert needs, without the evidence or any address ([account-claim.md](account-claim.md#get-apiagentaccount-claims)). |
 
 There are no other scopes. A grant does not make its holder `user`, `self` or
 `staff` anywhere else ([authorization.md → Agent grants](../behaviors/authorization.md#agent-grants)).

@@ -437,19 +437,7 @@ export async function accountClaimRoutes(fastify: FastifyInstance): Promise<void
     },
     async (request) => {
       requireAuth(request, ['staff']);
-      const items = await fastify.services.accountClaim.staffQueue();
-      return ok(
-        items.map((r) => ({
-          requestId: r.id,
-          type: r.type,
-          claimedSlug: r.claimedSlug,
-          claimedPersonId: r.claimedPersonId,
-          requesterGithubLogin: r.requesterGithubLogin,
-          requesterPersonId: r.requesterPersonId,
-          evidence: r.evidence,
-          submittedAt: r.submittedAt,
-        })),
-      );
+      return ok(await fastify.services.accountClaim.staffQueueView());
     },
   );
 

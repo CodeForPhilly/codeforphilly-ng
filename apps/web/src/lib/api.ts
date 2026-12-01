@@ -801,13 +801,33 @@ export interface AccountClaimSessionResult {
   readonly accountLevel: 'user' | 'staff' | 'administrator';
 }
 
+/**
+ * The react-query key for the staff claim queue, shared by the queue screen
+ * and the account menu's pending count so a decision updates both.
+ */
+export const CLAIM_QUEUE_KEY = ['staff-account-claim-queue'] as const;
+
+/** GET /api/staff/account-claim/queue — specs/api/account-claim.md → staff queue. */
 export interface AccountClaimQueueItem {
   readonly requestId: string;
   readonly type: 'pre-onboarding' | 'post-onboarding-merge';
+  /** The text the requester typed. */
   readonly claimedSlug: string;
   readonly claimedPersonId: string | null;
+  /** The member approve would act on, as it stands now; null when none (approve refuses). */
+  readonly claimedPerson: {
+    readonly slug: string;
+    readonly fullName: string;
+    readonly createdAt: string;
+    readonly imported: boolean;
+    readonly githubLogin: string | null;
+    readonly memberOfCount: number;
+    readonly isAgent: boolean;
+  } | null;
   readonly requesterGithubLogin: string;
   readonly requesterPersonId: string | null;
+  /** For a merge: the account approve merges away. */
+  readonly requesterPerson: { readonly slug: string; readonly fullName: string; readonly createdAt: string } | null;
   readonly evidence: string;
   readonly submittedAt: string;
 }
@@ -949,7 +969,8 @@ export type AgentScope =
   | 'moderation:purge'
   | 'slack:link'
   | 'projects:applications:read'
-  | 'projects:applications:decide';
+  | 'projects:applications:decide'
+  | 'account-claims:read';
 
 /** POST /api/account/slack-link/code — specs/api/slack-link.md. */
 export interface SlackLinkCode {

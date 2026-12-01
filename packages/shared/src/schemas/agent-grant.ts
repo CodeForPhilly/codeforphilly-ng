@@ -18,6 +18,7 @@ export const AGENT_SCOPES = [
   'slack:link',
   'projects:applications:read',
   'projects:applications:decide',
+  'account-claims:read',
 ] as const;
 export type AgentScope = (typeof AGENT_SCOPES)[number];
 
