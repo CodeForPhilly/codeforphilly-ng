@@ -6,6 +6,10 @@ source = "https://raw.githubusercontent.com/CodeForPhilly/codeforphilly-ng/71bf9
 adopted = 2026-11-30T00:52:16.731Z
 source = "https://raw.githubusercontent.com/CodeForPhilly/codeforphilly-ng/842bcb2c91140a1327c52ae85a55d40277404d04/contracts/codeforphilly.org/agent-grants/v2.json"
 
+["codeforphilly.org/agent-grants/v3"]
+adopted = 2026-12-01T04:49:54.108Z
+source = "https://raw.githubusercontent.com/CodeForPhilly/codeforphilly-ng/ac5a8fab7807c041c8741e1e85f6514656067423/contracts/codeforphilly.org/agent-grants/v3.json"
+
 ["codeforphilly.org/blog-posts/v1"]
 adopted = 2026-10-14T03:31:18.13Z
 source = "https://raw.githubusercontent.com/CodeForPhilly/codeforphilly-ng/7fe6b81a0bbd05b7a4e6896d55e181fdb61cfe42/contracts/codeforphilly.org/blog-posts/v1.json"
