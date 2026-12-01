@@ -9,7 +9,8 @@ specs:
   - specs/api/agents.md
   - specs/data-model.md
 awaits:
-  - "CodeForPhilly/codeforphilly-data — adopt agent-grants/v3 from the published URL and declare it on the agent-grants sheet, before a grant with account-claims:read can be minted"
+  - "CodeForPhilly/codeforphilly-data — adopt agent-grants/v3 on empty, fixture and legacy-import from this PR's published contract URL and declare it on the agent-grants sheet; adopt on published at release time (docs/operations/releases.md)"
+  - "Ops bot's grant re-minted with account-claims:read, and a bot stream that reads GET /api/agent/account-claims (bot repo)"
 ---
 
 # Plan: A claim queue staff can read, find and be told about
@@ -73,6 +74,9 @@ email or Slack notices from the site; the claim flow itself; the bot's stream
 
 ## Risks / unknowns
 
-- **Contract order.** Until the data repo declares agent-grants/v3, minting a
-  grant with the new scope fails its contract there. Existing grants are
-  unaffected, so the site can deploy first.
+- **Contract lockstep.** The API opens `agent-grants` in declared mode, so a
+  build carrying v3 does not boot against a branch that still declares v2,
+  and the reverse. The data repo adopts v3 on `empty`, `fixture` and
+  `legacy-import` while this PR is open (then the mirror's `sources.toml`
+  gains the v3 provenance), and on `published` right before the release
+  deploys ([releases.md](../docs/operations/releases.md#releases-that-change-a-schema-contract)).

@@ -87,7 +87,8 @@ elsewhere.
 
 ### Decision
 
-- A one-line consequence above the buttons:
+- A one-line consequence above the buttons (left out when a warning
+  applies, since approve is then off and the warning says why):
   - Pre-onboarding: "Approve: @login signs in as `slug` from now on, with its
     projects and history. The old password stops working."
   - Merge: "Approve: `requester-slug` is merged into `slug` and deleted; its
