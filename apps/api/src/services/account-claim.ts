@@ -101,6 +101,51 @@ export interface StaffDenyResult {
   readonly request: AccountClaimRequest;
 }
 
+/** The claimed member as a reviewer sees it (specs/api/account-claim.md → staff queue). */
+export interface ClaimedPersonFacts {
+  readonly slug: string;
+  readonly fullName: string;
+  readonly createdAt: string;
+  /** Carried over from the old site (`legacyId` set). */
+  readonly imported: boolean;
+  /** The GitHub login the member is already linked to, or null. */
+  readonly githubLogin: string | null;
+  readonly memberOfCount: number;
+  readonly isAgent: boolean;
+}
+
+/** One row of GET /api/staff/account-claim/queue. Staff only: carries the evidence. */
+export interface StaffQueueItem {
+  readonly requestId: string;
+  readonly type: AccountClaimRequest['type'];
+  readonly claimedSlug: string;
+  readonly claimedPersonId: string | null;
+  readonly claimedPerson: ClaimedPersonFacts | null;
+  readonly requesterGithubLogin: string;
+  readonly requesterPersonId: string | null;
+  readonly requesterPerson: { slug: string; fullName: string; createdAt: string } | null;
+  readonly evidence: string;
+  readonly submittedAt: string;
+}
+
+/**
+ * One row of GET /api/agent/account-claims: what an alert needs and nothing
+ * private. Built field by field; never spread from a request record.
+ */
+export interface AgentClaimItem {
+  readonly requestId: string;
+  readonly type: AccountClaimRequest['type'];
+  readonly submittedAt: string;
+  /** The typed text, only when it has the shape of a username. */
+  readonly claimedText: string | null;
+  readonly resolves: boolean;
+  readonly claimedPersonSlug: string | null;
+  readonly requesterGithubLogin: string;
+}
+
+/** Username shape (specs/behaviors/slug-handles.md), any case: what may leave the site as typed. */
+const USERNAME_SHAPE = /^[a-z0-9][a-z0-9-]{1,49}$/i;
+
 /** Reconstruct a ResolvedGitHubIdentity from the claim-pending JWT claims. */
 export function ghIdentityFromClaim(claims: ClaimPendingClaims): ResolvedGitHubIdentity {
   const id = Number(claims.sub);
@@ -412,6 +457,70 @@ export class AccountClaimService {
   async staffQueue(): Promise<AccountClaimRequest[]> {
     const all = await this.#privateStore.listOpenClaimRequests();
     return all.slice().sort((a, b) => a.submittedAt.localeCompare(b.submittedAt));
+  }
+
+  /**
+   * The member a request would act on, as it stands now: `claimedPersonId`
+   * to a person that exists and is not deactivated. Null exactly when
+   * staffApprove would refuse with `no_claimed_person`.
+   */
+  resolveClaimed(r: AccountClaimRequest): Person | null {
+    if (!r.claimedPersonId) return null;
+    const p = this.#state.people.get(r.claimedPersonId);
+    return p && !p.deletedAt ? p : null;
+  }
+
+  /** The staff queue with what a reviewer needs (specs/api/account-claim.md). */
+  async staffQueueView(): Promise<StaffQueueItem[]> {
+    return (await this.staffQueue()).map((r) => {
+      const claimed = this.resolveClaimed(r);
+      const requester = r.requesterPersonId ? this.#state.people.get(r.requesterPersonId) : undefined;
+      return {
+        requestId: r.id,
+        type: r.type,
+        claimedSlug: r.claimedSlug,
+        claimedPersonId: r.claimedPersonId,
+        claimedPerson: claimed
+          ? {
+              slug: claimed.slug,
+              fullName: claimed.fullName,
+              createdAt: claimed.createdAt,
+              imported: claimed.legacyId != null,
+              githubLogin: claimed.githubUserId ? (claimed.githubLogin ?? null) : null,
+              memberOfCount: membershipsOfPerson(this.#state, claimed.slug).filter((m) => m.state === 'member').length,
+              isAgent: isAgentAccount(this.#state, claimed.slug),
+            }
+          : null,
+        requesterGithubLogin: r.requesterGithubLogin,
+        requesterPersonId: r.requesterPersonId,
+        requesterPerson:
+          requester && !requester.deletedAt
+            ? { slug: requester.slug, fullName: requester.fullName, createdAt: requester.createdAt }
+            : null,
+        evidence: r.evidence,
+        submittedAt: r.submittedAt,
+      };
+    });
+  }
+
+  /**
+   * The pending requests reduced for an agent's alert: no evidence, no staff
+   * note, no ids beyond the request's, nothing from a private profile.
+   */
+  async agentQueueView(): Promise<AgentClaimItem[]> {
+    return (await this.staffQueue()).map((r) => {
+      const claimed = this.resolveClaimed(r);
+      const typed = r.claimedSlug.trim();
+      return {
+        requestId: r.id,
+        type: r.type,
+        submittedAt: r.submittedAt,
+        claimedText: USERNAME_SHAPE.test(typed) ? typed : null,
+        resolves: claimed !== null,
+        claimedPersonSlug: claimed?.slug ?? null,
+        requesterGithubLogin: r.requesterGithubLogin,
+      };
+    });
   }
 
   /** Mark a request denied. */

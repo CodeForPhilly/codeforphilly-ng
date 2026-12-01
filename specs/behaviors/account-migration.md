@@ -186,6 +186,14 @@ User provides the candidate's pre-cutover password — verified against `LegacyP
 
 User submits a claim request with the old slug + free-form proof. Staff reviews via side-channel and approves or denies. Same as today.
 
+Requests wait on the [staff queue screen](../screens/staff-account-claim-queue.md),
+which staff reach from the account menu with a count of pending requests. An
+agent holding `account-claims:read` can read a reduced list of pending
+requests, without the proof, to alert staff
+([api/account-claim.md](../api/account-claim.md#get-apiagentaccount-claims)).
+A request is only useful if someone looks at it soon: the requester cannot
+sign in to their old account until it is decided.
+
 These three proofs no longer gate first sign-in — they're only relevant for the manual "I have a duplicate account, merge it" case.
 
 An [agent account](../api/agents.md#the-agent-account) (a person with any

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -21,6 +22,7 @@ import { SearchBox } from '@/components/SearchBox';
 import { GitHubIcon } from '@/components/icons/GitHubIcon';
 import { SlackIcon } from '@/components/icons/SlackIcon';
 import { useAuth } from '@/hooks/useAuth';
+import { api, CLAIM_QUEUE_KEY } from '@/lib/api';
 
 const GITHUB_URL = 'https://github.com/CodeForPhilly';
 
@@ -64,8 +66,25 @@ function MenuIcon() {
   );
 }
 
+/**
+ * Pending account-claim requests, for staff only (specs/behaviors/app-shell.md
+ * → Auth controls). Shares the queue screen's query, so a decision there
+ * updates the count. Members who are not staff never fetch it.
+ */
+function usePendingClaimCount(isStaff: boolean): number {
+  const q = useQuery({
+    queryKey: CLAIM_QUEUE_KEY,
+    queryFn: () => api.staffAccountClaim.queue(),
+    enabled: isStaff,
+    staleTime: 60_000,
+  });
+  return isStaff ? (q.data?.data.length ?? 0) : 0;
+}
+
 function AuthControls({ mobile = false }: { mobile?: boolean }) {
   const { person, loading, signOut } = useAuth();
+  const isStaff = person?.accountLevel === 'staff' || person?.accountLevel === 'administrator';
+  const pendingClaims = usePendingClaimCount(isStaff);
 
   if (loading) {
     return (
@@ -93,7 +112,9 @@ function AuthControls({ mobile = false }: { mobile?: boolean }) {
           variant="ghost"
           size="sm"
           className={`flex items-center gap-2 ${mobile ? 'w-full justify-start' : ''}`}
-          aria-label={`Account menu for ${person.fullName}`}
+          aria-label={`Account menu for ${person.fullName}${
+            pendingClaims > 0 ? `, ${pendingClaims} account claim${pendingClaims === 1 ? '' : 's'} pending` : ''
+          }`}
         >
           {person.avatarUrl ? (
             <img
@@ -107,6 +128,14 @@ function AuthControls({ mobile = false }: { mobile?: boolean }) {
             </span>
           )}
           <span className="hidden sm:inline">{person.fullName}</span>
+          {pendingClaims > 0 && (
+            <span
+              aria-hidden="true"
+              className="inline-flex items-center rounded-full bg-yellow-100 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-200 px-2 py-0.5 text-xs font-medium"
+            >
+              {pendingClaims}
+            </span>
+          )}
           <ChevronDownIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -130,6 +159,23 @@ function AuthControls({ mobile = false }: { mobile?: boolean }) {
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link to="/admin/members">Members roster</Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link
+                to="/staff/account-claim"
+                className="flex items-center gap-2"
+                aria-label={pendingClaims > 0 ? `Account claims, ${pendingClaims} pending` : undefined}
+              >
+                Account claims
+                {pendingClaims > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-auto inline-flex items-center rounded-full bg-yellow-100 text-yellow-900 dark:bg-yellow-900/30 dark:text-yellow-200 px-2 py-0.5 text-xs font-medium"
+                  >
+                    {pendingClaims}
+                  </span>
+                )}
+              </Link>
             </DropdownMenuItem>
             <DropdownMenuItem disabled>Recent staff actions</DropdownMenuItem>
             <DropdownMenuSeparator />
