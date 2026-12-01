@@ -8,6 +8,7 @@ specs:
   - specs/behaviors/account-migration.md
   - specs/api/agents.md
   - specs/data-model.md
+pr: 272
 awaits:
   - "CodeForPhilly/codeforphilly-data — adopt agent-grants/v3 on empty, fixture and legacy-import from this PR's published contract URL and declare it on the agent-grants sheet; adopt on published at release time (docs/operations/releases.md)"
   - "Ops bot's grant re-minted with account-claims:read, and a bot stream that reads GET /api/agent/account-claims (bot repo)"
