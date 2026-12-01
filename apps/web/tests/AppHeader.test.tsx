@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,13 +6,19 @@ import { renderWithRouter, mockPaginated } from './test-utils.js';
 import { AppHeader } from '../src/components/AppHeader.js';
 import { AuthProvider } from '../src/hooks/useAuth.js';
 import { NetworkErrorProvider } from '../src/components/NetworkErrorBanner.js';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { STAFF_ME, USER_ME } from './event-fixtures.js';
 
 function Wrapped() {
+  // The account menu's pending-claims count is a query (staff only).
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
     <NetworkErrorProvider>
-      <AuthProvider>
-        <AppHeader />
-      </AuthProvider>
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <AppHeader />
+        </AuthProvider>
+      </QueryClientProvider>
     </NetworkErrorProvider>
   );
 }
@@ -236,6 +243,73 @@ describe('AppHeader', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();
+    });
+  });
+  describe('staff tools: account claims', () => {
+    const json = (body: unknown) =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    const claim = (n: number) => ({
+      requestId: `req-${n}`,
+      type: 'pre-onboarding',
+      claimedSlug: `old-member-${n}`,
+      claimedPersonId: null,
+      claimedPerson: null,
+      requesterGithubLogin: `someone-${n}`,
+      requesterPersonId: null,
+      requesterPerson: null,
+      evidence: 'A note.',
+      submittedAt: '2026-11-01T00:00:00Z',
+    });
+    function mockAs(me: unknown, pending: number) {
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(((input: string) => {
+        if (input.startsWith('/api/auth/me')) return json(me);
+        if (input === '/api/staff/account-claim/queue') {
+          return json({ success: true, data: Array.from({ length: pending }, (_, i) => claim(i)) });
+        }
+        return Promise.resolve(new Response(null, { status: 404 }));
+      }) as typeof fetch);
+      return spy;
+    }
+
+    it('links the queue beside the roster, with the pending count on the item and the menu button', async () => {
+      mockAs(STAFF_ME, 2);
+      const user = userEvent.setup();
+      renderWithRouter(<Wrapped />);
+
+      const [trigger] = await screen.findAllByRole('button', {
+        name: 'Account menu for Staff Person, 2 account claims pending',
+      });
+      await user.click(trigger!);
+      const item = await screen.findByRole('menuitem', { name: 'Account claims, 2 pending' });
+      expect(item).toHaveAttribute('href', '/staff/account-claim');
+      expect(screen.getByRole('menuitem', { name: 'Members roster' })).toBeInTheDocument();
+    });
+
+    it('shows no count when nothing is pending', async () => {
+      mockAs(STAFF_ME, 0);
+      const user = userEvent.setup();
+      renderWithRouter(<Wrapped />);
+
+      const [trigger] = await screen.findAllByRole('button', { name: 'Account menu for Staff Person' });
+      await user.click(trigger!);
+      expect(await screen.findByRole('menuitem', { name: 'Account claims' })).toHaveAttribute('href', '/staff/account-claim');
+    });
+
+    it('never fetches the queue or shows the link for a member who is not staff', async () => {
+      const spy = mockAs(USER_ME, 3);
+      const user = userEvent.setup();
+      renderWithRouter(<Wrapped />);
+
+      const [trigger] = await screen.findAllByRole('button', { name: 'Account menu for Member Person' });
+      await user.click(trigger!);
+      await screen.findByRole('menuitem', { name: 'My profile' });
+      expect(screen.queryByRole('menuitem', { name: /account claims/i })).not.toBeInTheDocument();
+      expect(spy.mock.calls.some(([u]) => String(u).includes('/api/staff/'))).toBe(false);
     });
   });
 });
