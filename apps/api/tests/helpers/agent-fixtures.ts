@@ -58,6 +58,8 @@ export interface AgentTestEnv {
 export async function startAgentTestEnv(opts: {
   records: Record<string, Rec[]>;
   profiles?: Rec[];
+  /** Other private-store files, by name (e.g. `account-claim-requests.jsonl`), one JSON line per record. */
+  privateFiles?: Record<string, Rec[]>;
   env?: Record<string, string>;
   /** A logger for the app (default: none), e.g. one writing to a capture stream. */
   logger?: FastifyServerOptions['logger'];
@@ -80,6 +82,11 @@ export async function startAgentTestEnv(opts: {
       join(privateStore.path, 'profiles.jsonl'),
       opts.profiles.map((p) => JSON.stringify(p)).join('\n') + '\n',
     );
+  }
+  for (const [name, recs] of Object.entries(opts.privateFiles ?? {})) {
+    const { writeFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    await writeFile(join(privateStore.path, name), recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
   }
   const app = await buildApp({
     serverOptions: { logger: opts.logger ?? false },

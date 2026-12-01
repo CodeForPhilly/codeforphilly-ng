@@ -70,6 +70,7 @@ import { moderationRoutes } from './routes/moderation.js';
 import { agentRoutes } from './routes/agents.js';
 import { slackLinkRoutes } from './routes/slack-link.js';
 import { agentApplicationRoutes } from './routes/agent-applications.js';
+import { agentAccountClaimRoutes } from './routes/agent-account-claims.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { samlRoutes } from './routes/saml.js';
 import { internalRoutes } from './routes/internal.js';
@@ -227,6 +228,7 @@ export async function buildApp(opts: BuildAppOptions = {}): Promise<FastifyInsta
   await fastify.register(agentRoutes);
   await fastify.register(slackLinkRoutes);
   await fastify.register(agentApplicationRoutes);
+  await fastify.register(agentAccountClaimRoutes);
   await fastify.register(webhookRoutes);
   await fastify.register(samlRoutes);
   await fastify.register(internalRoutes);
