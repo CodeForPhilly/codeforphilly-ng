@@ -282,7 +282,7 @@ function MintGrantDialog({
           <DialogTitle>{confirmPurge ? 'Allow this agent to purge?' : `Mint a grant for ${agentSlug}`}</DialogTitle>
           <DialogDescription>
             {confirmPurge
-              ? 'A grant with the purge scope lets the agent immediately and permanently purge members under 7 days old who posted spam, up to 5 a day, citing the records it removes. Each purge is in the purge log and the public commit history.'
+              ? 'A grant with the purge scope lets the agent immediately and permanently purge members under 7 days old who posted spam, up to 20 a day, citing the records it removes. Each purge is in the purge log and the public commit history.'
               : 'Scopes are fixed for the grant’s life. To change them, mint a new grant and revoke the old one.'}
           </DialogDescription>
         </DialogHeader>

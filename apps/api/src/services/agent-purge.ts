@@ -38,7 +38,7 @@ import { membershipsOfPerson } from './memberships.js';
 import { agentVotesOnAccount, hasHumanVote } from './votes.js';
 
 /** Agent purge limits — specs/api/moderation.md → Agent purges. */
-export const AGENT_PURGES_PER_DAY = 5;
+export const AGENT_PURGES_PER_DAY = 20;
 export const AGENT_PURGE_MAX_AGE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_EVIDENCE = 5;
@@ -261,7 +261,7 @@ export class AgentPurgeService {
         throw new ConflictError(`Evidence item ${i} (${e.path}) would survive the purge`, 'evidence_survives');
       }
     }
-    // 8. Volume: five purges per agent in any rolling 24 hours.
+    // 8. Volume: twenty purges per agent in any rolling 24 hours.
     const recent = this.#recentPurgeTimes(agent.slug, now.getTime());
     if (recent.length >= AGENT_PURGES_PER_DAY) {
       const frees = recent[recent.length - AGENT_PURGES_PER_DAY]! + DAY_MS;

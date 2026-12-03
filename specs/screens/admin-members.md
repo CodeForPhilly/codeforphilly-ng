@@ -147,7 +147,7 @@ or revoked). A grant carrying `moderation:purge` shows that scope in red.
   grant is minted (the rotation case).
   Minting a grant with `moderation:purge` asks for a second confirm naming
   what it allows (immediate purges of members under 7 days old who posted
-  spam, up to 5 a day).
+  spam, up to 20 a day).
 
 #### Purge log
 

@@ -53,7 +53,7 @@ project, update, buzz item or help-wanted role — without the three-day wait
   sign-in, created no project anyone else touched and is an admin of no project with
   other members, and holds no membership an admin chose (`via` `added` or
   `application`) on a project with other members; the agent cites 1–5 records the member authored, which the API
-  checks exist, are theirs and go with the purge; at most 5 a day per agent.
+  checks exist, are theirs and go with the purge; at most 20 a day per agent.
   Within those fences the cascade is the one above, so nothing an agent purge
   reaches belongs to anyone else, and the spam it cites is removed with the
   account. Following or applying to someone else's project does not block (no one

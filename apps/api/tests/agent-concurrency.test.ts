@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { AGENT_PURGES_PER_DAY } from '../src/services/agent-purge.js';
 import {
   bearer,
   createAgent,
@@ -20,6 +21,7 @@ const STAFF = 2;
 const BIO = { bio: 'Cheap streaming, all channels, no subscription. Ask me how.' };
 const reason = 'Promotional bio.';
 const evidence = [{ record: 'person', field: 'bio' }];
+const RUSH = AGENT_PURGES_PER_DAY + 3;
 
 describe('agent purges and votes at once', () => {
   let env: AgentTestEnv;
@@ -32,7 +34,7 @@ describe('agent purges and votes at once', () => {
         people: [
           personRecord(ADMIN, 'boss', { accountLevel: 'administrator' }),
           personRecord(STAFF, 'staffer', { accountLevel: 'staff' }),
-          ...Array.from({ length: 8 }, (_, i) => personRecord(100 + i, `rush-${i}`, { createdAt: minutesAgo(5), ...BIO })),
+          ...Array.from({ length: RUSH }, (_, i) => personRecord(100 + i, `rush-${i}`, { createdAt: minutesAgo(5), ...BIO })),
           personRecord(200, 'twice', { createdAt: minutesAgo(5), ...BIO }),
           personRecord(201, 'contested', { createdAt: minutesAgo(5), ...BIO }),
           ...Array.from({ length: 22 }, (_, i) => personRecord(300 + i, `vote-rush-${i}`, { createdAt: minutesAgo(5), ...BIO })),
@@ -53,14 +55,15 @@ describe('agent purges and votes at once', () => {
   const purgesBy = (agentSlug: string) =>
     [...env.app.inMemoryState.spamPurges.values()].filter((p) => p.by === `agent-${agentSlug}`);
 
-  it('eight purges at once never pass the five-a-day allowance', async () => {
+  it(`${RUSH} purges at once never pass the ${AGENT_PURGES_PER_DAY}-a-day allowance`, async () => {
     const bot = await createAgent(env, admin, { slug: 'rush-bot', scopes: ['moderation:read', 'moderation:purge'] });
     const before = await commitCount();
-    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => purge(`rush-${i}`, bot.token)));
-    const codes = results.map((r) => r.statusCode).sort();
-    expect(codes).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
-    expect(purgesBy('rush-bot')).toHaveLength(5);
-    expect(await commitCount()).toBe(before + 5);
+    const results = await Promise.all(Array.from({ length: RUSH }, (_, i) => purge(`rush-${i}`, bot.token)));
+    const codes = results.map((r) => r.statusCode);
+    expect(codes.filter((c) => c === 200)).toHaveLength(AGENT_PURGES_PER_DAY);
+    expect(codes.filter((c) => c === 429)).toHaveLength(3);
+    expect(purgesBy('rush-bot')).toHaveLength(AGENT_PURGES_PER_DAY);
+    expect(await commitCount()).toBe(before + AGENT_PURGES_PER_DAY);
   }, 60_000);
 
   it('two purges of one member at once make one commit and one record', async () => {
