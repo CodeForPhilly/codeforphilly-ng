@@ -460,9 +460,9 @@ and runs its checks under the same lock.
    purge deletes (the member's own record, a project the purge takes, or an
    update, buzz item or role they authored that goes with them):
    `409 evidence_survives`. The agent may not cite content it is not removing.
-8. **Volume.** At most **5** purges per agent in any rolling 24 hours, counted
+8. **Volume.** At most **20** purges per agent in any rolling 24 hours, counted
    from its `spam-purges` records: `429 rate_limited` with `Retry-After`.
-   Separate from, and lower than, the 20 spam votes.
+   Separate from the 20 spam votes, and the same size.
 
 When every rule holds, in one transaction and **one commit per purge** (never
 batched, so it reverts on its own):
