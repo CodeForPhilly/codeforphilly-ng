@@ -171,7 +171,7 @@ session, a browser sign-in, or staff powers.
 - **Deleting is its own scope.** `moderation:purge` is never implied by another
   scope and is the only scope that deletes anything. It does not make an agent
   an administrator: it reaches one endpoint, for members under seven days old
-  who posted spam, with evidence the API checks, at most five a day.
+  who posted spam, with evidence the API checks, at most twenty a day.
 - **Secret handling.** The token is shown once at mint and never stored,
   logged (the `authorization` header is redacted from request logs), or written
   to either data store; only its hash is kept, in the private store.

@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { containsUrl } from '../src/services/agent-purge.js';
+import { AGENT_PURGES_PER_DAY, containsUrl } from '../src/services/agent-purge.js';
 import {
   bearer,
   createAgent,
@@ -122,7 +122,7 @@ describe('agent purge', () => {
           personRecord(N.imported, 'imported', { createdAt: daysAgo(1), legacyId: 1234, ...bio }),
           personRecord(N.ownProject, 'own-project', { createdAt: daysAgo(1) }),
           personRecord(N.addedAnn, 'added-ann', { createdAt: daysAgo(1), ...bio }),
-          ...Array.from({ length: 6 }, (_, i) => personRecord(BURST + i, `burst-${i}`, { createdAt: minutesAgo(5), ...bio })),
+          ...Array.from({ length: AGENT_PURGES_PER_DAY + 1 }, (_, i) => personRecord(BURST + i, `burst-${i}`, { createdAt: minutesAgo(5), ...bio })),
         ],
         projects: [
           project(500, 'real-project', MAE),
@@ -473,23 +473,23 @@ describe('agent purge', () => {
   });
 
   describe('rule 8: volume', () => {
-    it('five purges per agent per 24 hours; the sixth is 429 with Retry-After', async () => {
+    it(`${AGENT_PURGES_PER_DAY} purges per agent per 24 hours; the next is 429 with Retry-After`, async () => {
       const burst = await createAgent(env, admin, {
         slug: 'burst-bot',
         scopes: ['moderation:read', 'moderation:purge'],
       });
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < AGENT_PURGES_PER_DAY; i++) {
         const res = await purge(`burst-${i}`, { reason: 'Promotional bio.', evidence: bioEvidence }, bearer(burst.token));
         expect(res.statusCode, res.body).toBe(200);
       }
       const before = await head();
-      const res = await purge('burst-5', { reason: 'Promotional bio.', evidence: bioEvidence }, bearer(burst.token));
+      const res = await purge(`burst-${AGENT_PURGES_PER_DAY}`, { reason: 'Promotional bio.', evidence: bioEvidence }, bearer(burst.token));
       expect(res.statusCode).toBe(429);
       expect(Number(res.headers['retry-after'])).toBeGreaterThan(23 * 3600);
       expect(await head()).toBe(before);
       const list = await env.app.inject({ method: 'GET', url: '/api/admin/agents', cookies: { cfp_session: staff } });
       const row = list.json<{ data: Array<{ person: { slug: string }; purges: Rec }> }>().data.find((a) => a.person.slug === 'burst-bot')!;
-      expect(row.purges).toEqual({ last24h: 5, last30d: 5 });
+      expect(row.purges).toEqual({ last24h: AGENT_PURGES_PER_DAY, last30d: AGENT_PURGES_PER_DAY });
     }, 60_000);
   });
 });
