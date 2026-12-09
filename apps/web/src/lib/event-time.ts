@@ -259,6 +259,61 @@ export function addMinutesToWallClock(date: string, time: string, minutes: numbe
 }
 
 // ---------------------------------------------------------------------------
+// Schedule items (staff form)
+// ---------------------------------------------------------------------------
+
+/** `HH:MM` → minutes after midnight, or null when malformed. */
+function minutesOfDay(time: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(time);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+/** The calendar day after a `YYYY-MM-DD` date — date arithmetic only, no zone involved. */
+function nextCalendarDate(date: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+}
+
+/**
+ * The Philadelphia date a schedule item falls on. Items are entered as a time
+ * only and follow the event's start date; a time earlier than the event's
+ * start time is on the next day (an event running past midnight). A time
+ * exactly at the start is on the start date. Null when an input is malformed.
+ */
+export function agendaItemDate(eventDate: string, eventTime: string, itemTime: string): string | null {
+  const start = minutesOfDay(eventTime);
+  const item = minutesOfDay(itemTime);
+  if (start === null || item === null || !/^\d{4}-\d{2}-\d{2}$/.test(eventDate)) return null;
+  return item < start ? nextCalendarDate(eventDate) : eventDate;
+}
+
+/**
+ * Resolve a schedule item's times to UTC from the event's start date and
+ * time. The start's date comes from agendaItemDate; the end is a time on the
+ * start's date, and one at or before the start means the item runs past
+ * midnight. Zone and DST handling is phillyWallClockToUtc's.
+ */
+export function agendaItemTimes(
+  eventDate: string,
+  eventTime: string,
+  startTime: string,
+  endTime: string,
+): { startsAt: string | null; endsAt: string | null } {
+  const date = agendaItemDate(eventDate, eventTime, startTime);
+  const startsAt = date ? phillyWallClockToUtc(date, startTime) : null;
+  const start = minutesOfDay(startTime);
+  const end = minutesOfDay(endTime);
+  if (!date || !startsAt || start === null || end === null) return { startsAt, endsAt: null };
+  const endDate = end <= start ? nextCalendarDate(date) : date;
+  return { startsAt, endsAt: endDate ? phillyWallClockToUtc(endDate, endTime) : null };
+}
+
+// ---------------------------------------------------------------------------
 // Google Calendar
 // ---------------------------------------------------------------------------
 

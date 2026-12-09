@@ -20,6 +20,9 @@ import {
 } from '@/lib/api';
 import {
   addMinutesToWallClock,
+  agendaDayHeading,
+  agendaItemDate,
+  agendaItemTimes,
   phillyWallClockToUtc,
   shiftOneMonthInPhilly,
   utcToPhillyWallClock,
@@ -47,11 +50,13 @@ interface FormState {
   agenda: AgendaRow[];
 }
 
-/** One schedule row in the editor, as Philly wall-clock strings. */
+/**
+ * One schedule row in the editor, as Philly wall-clock times. A row has no
+ * date of its own: it follows the event's start date (agendaItemDate).
+ */
 interface AgendaRow {
   /** Client-only React key; agenda items have no identity of their own. */
   key: string;
-  date: string;
   startTime: string;
   endTime: string;
   title: string;
@@ -86,15 +91,11 @@ const EMPTY_FORM: FormState = {
   agenda: [],
 };
 
-function rowFromItem(item: EventAgendaItem, duplicate: boolean): AgendaRow {
-  const startsAt = duplicate ? shiftOneMonthInPhilly(item.startsAt) : item.startsAt;
-  const endsAt = item.endsAt ? (duplicate ? shiftOneMonthInPhilly(item.endsAt) : item.endsAt) : null;
-  const s = utcToPhillyWallClock(startsAt);
+function rowFromItem(item: EventAgendaItem): AgendaRow {
   return {
     key: nextRowKey(),
-    date: s.date,
-    startTime: s.time,
-    endTime: endsAt ? utcToPhillyWallClock(endsAt).time : '',
+    startTime: utcToPhillyWallClock(item.startsAt).time,
+    endTime: item.endsAt ? utcToPhillyWallClock(item.endsAt).time : '',
     title: item.title,
     venueName: item.venueName ?? '',
     venueAddress: item.venueAddress ?? '',
@@ -102,23 +103,23 @@ function rowFromItem(item: EventAgendaItem, duplicate: boolean): AgendaRow {
   };
 }
 
-/**
- * Resolve a row's times to UTC. The end is a time on the start's date; one
- * at or before the start means the item runs past midnight.
- */
-function rowTimes(row: AgendaRow): { startsAt: string | null; endsAt: string | null } {
-  const startsAt = phillyWallClockToUtc(row.date, row.startTime);
-  if (!startsAt || !row.endTime) return { startsAt, endsAt: null };
-  let endsAt = phillyWallClockToUtc(row.date, row.endTime);
-  if (endsAt && new Date(endsAt) <= new Date(startsAt)) {
-    const next = addMinutesToWallClock(row.date, row.endTime, 24 * 60);
-    endsAt = next ? phillyWallClockToUtc(next.date, next.time) : null;
-  }
-  return { startsAt, endsAt };
+/** Resolve a row's times to UTC on the event's start date (agendaItemTimes). */
+function rowTimes(form: FormState, row: AgendaRow): { startsAt: string | null; endsAt: string | null } {
+  return agendaItemTimes(form.startsDate, form.startsTime, row.startTime, row.endTime);
 }
 
-function rowToInput(row: AgendaRow): EventAgendaItemInput {
-  const { startsAt, endsAt } = rowTimes(row);
+/** "Next day, Wednesday, December 9" for a row past midnight; null on the start date. */
+function nextDayNote(form: FormState, row: AgendaRow): string | null {
+  const date = agendaItemDate(form.startsDate, form.startsTime, row.startTime);
+  if (!date || date === form.startsDate) return null;
+  const startsAt = phillyWallClockToUtc(date, row.startTime);
+  if (!startsAt) return null;
+  const h = agendaDayHeading(startsAt);
+  return `Next day, ${h.weekday}, ${h.date}`;
+}
+
+function rowToInput(form: FormState, row: AgendaRow): EventAgendaItemInput {
+  const { startsAt, endsAt } = rowTimes(form, row);
   return {
     startsAt: startsAt!,
     endsAt,
@@ -141,12 +142,12 @@ function itemToInput(item: EventAgendaItem): EventAgendaItemInput {
 }
 
 /** Rows ordered by start, unparseable ones last (sorted on save, per the spec). */
-function sortRows(rows: AgendaRow[]): AgendaRow[] {
+function sortRows(form: FormState): AgendaRow[] {
   const t = (r: AgendaRow) => {
-    const s = phillyWallClockToUtc(r.date, r.startTime);
+    const s = rowTimes(form, r).startsAt;
     return s ? new Date(s).getTime() : Number.POSITIVE_INFINITY;
   };
-  return [...rows].sort((a, b) => t(a) - t(b));
+  return [...form.agenda].sort((a, b) => t(a) - t(b));
 }
 
 function formFromEvent(e: EventDetail, opts: { duplicate: boolean }): FormState {
@@ -168,7 +169,8 @@ function formFromEvent(e: EventDetail, opts: { duplicate: boolean }): FormState 
     slug: opts.duplicate ? '' : e.slug,
     status: 'scheduled',
     series: e.series ? { text: e.series.title, slug: e.series.slug } : { text: '', slug: null },
-    agenda: (e.agenda ?? []).map((item) => rowFromItem(item, opts.duplicate)),
+    // Rows hold times only, so in duplicate mode they follow the shifted date.
+    agenda: (e.agenda ?? []).map(rowFromItem),
   };
 }
 
@@ -271,7 +273,6 @@ export function EventEdit({ mode }: EventEditProps) {
       const last = f.agenda[f.agenda.length - 1];
       const row: AgendaRow = {
         key: nextRowKey(),
-        date: last?.date ?? f.startsDate,
         startTime: last?.endTime ?? '',
         endTime: '',
         title: '',
@@ -346,13 +347,14 @@ export function EventEdit({ mode }: EventEditProps) {
     else if (startsAt && new Date(endsAt) <= new Date(startsAt)) errors['endsAt'] = ENDS_BEFORE_STARTS;
 
     // Rows reorder by start on save; server errors index into this order too.
-    const rows = sortRows(form.agenda);
+    const rows = sortRows(form);
     if (rows.length > MAX_AGENDA_ROWS) errors['agenda'] = `At most ${MAX_AGENDA_ROWS} schedule items.`;
     rows.forEach((row, i) => {
-      const t = rowTimes(row);
+      const t = rowTimes(form, row);
       if (!row.title.trim()) errors[`agenda.${i}.title`] = 'Title is required.';
-      if (!t.startsAt) errors[`agenda.${i}.startsAt`] = 'Start date and time are required.';
+      if (!row.startTime) errors[`agenda.${i}.startsAt`] = 'Start time is required.';
       else if (
+        t.startsAt &&
         startsAt &&
         endsAt &&
         (new Date(t.startsAt) < new Date(startsAt) || new Date(t.startsAt) > new Date(endsAt))
@@ -364,7 +366,7 @@ export function EventEdit({ mode }: EventEditProps) {
     if (Object.keys(errors).some((k) => k.startsWith('agenda'))) setScheduleOpen(true);
     setFieldErrors(errors);
     if (Object.keys(errors).length || !startsAt || !endsAt) return;
-    const agendaInput = rows.map(rowToInput);
+    const agendaInput = rows.map((row) => rowToInput(form, row));
 
     setSubmitting(true);
     try {
@@ -634,13 +636,15 @@ export function EventEdit({ mode }: EventEditProps) {
             </summary>
             <div className="mt-3 space-y-4">
               <p className="text-xs text-muted-foreground">
-                Timed items within the event, shown as a day-by-day schedule. Rows sort by start time when you save.
+                Timed items within the event. Each item takes the event&rsquo;s date; a time before the event starts
+                means the next day. Rows sort by start time when you save.
               </p>
               {form.agenda.map((row, i) => (
                 <AgendaRowEditor
                   key={row.key}
                   index={i}
                   row={row}
+                  nextDay={nextDayNote(form, row)}
                   errors={{
                     startsAt: err(`agenda.${i}.startsAt`),
                     endsAt: err(`agenda.${i}.endsAt`),
@@ -755,12 +759,15 @@ interface AgendaRowErrors {
 function AgendaRowEditor({
   index,
   row,
+  nextDay,
   errors,
   onChange,
   onRemove,
 }: {
   index: number;
   row: AgendaRow;
+  /** "Next day, …" when the row falls the day after the event starts, else null. */
+  nextDay: string | null;
   errors: AgendaRowErrors;
   onChange: (patch: Partial<AgendaRow>) => void;
   onRemove: () => void;
@@ -781,26 +788,24 @@ function AgendaRowEditor({
       <div className="flex flex-wrap gap-2">
         <div className="space-y-1.5">
           <span aria-hidden="true" className="block text-sm font-medium">Starts</span>
-          <div className="flex gap-2">
-            <Input
-              type="date"
-              aria-label={`Item ${n} start date`}
-              className="w-auto"
-              value={row.date}
-              onChange={(e) => onChange({ date: e.target.value })}
-              aria-invalid={!!errors.startsAt}
-              aria-describedby={errors.startsAt ? id('startsAt-error') : undefined}
-            />
-            <Input
-              type="time"
-              aria-label={`Item ${n} start time`}
-              className="w-auto"
-              value={row.startTime}
-              onChange={(e) => onChange({ startTime: e.target.value })}
-              aria-invalid={!!errors.startsAt}
-              aria-describedby={errors.startsAt ? id('startsAt-error') : undefined}
-            />
-          </div>
+          <Input
+            type="time"
+            aria-label={`Item ${n} start time`}
+            className="w-auto"
+            value={row.startTime}
+            onChange={(e) => onChange({ startTime: e.target.value })}
+            aria-invalid={!!errors.startsAt}
+            aria-describedby={
+              [errors.startsAt ? id('startsAt-error') : null, nextDay ? id('next-day') : null]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
+          />
+          {nextDay && (
+            <p id={id('next-day')} className="text-xs text-muted-foreground">
+              {nextDay}
+            </p>
+          )}
         </div>
         <div className="space-y-1.5">
           <span aria-hidden="true" className="block text-sm font-medium">Ends (optional)</span>
