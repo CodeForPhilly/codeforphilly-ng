@@ -256,4 +256,23 @@ describe('agenda', () => {
     const ics = await app!.inject({ method: 'GET', url: `/api/events/${slug}/ics` });
     expect(ics.body).toContain('SEQUENCE:0');
   });
+
+  it('refuses a date change that would leave schedule items behind on the old date', async () => {
+    const body = eventBody(7);
+    const created = await staffJson('POST', '/api/events', { ...body, agenda: [{ startsAt: body.startsAt, title: 'A' }] });
+    const slug = created.json().data.slug;
+    const week = (iso: string) => new Date(new Date(iso).getTime() + 7 * DAY).toISOString();
+    const moved = { startsAt: week(body.startsAt), endsAt: week(body.endsAt) };
+
+    const stranded = await staffJson('PATCH', `/api/events/${slug}`, moved);
+    expect(stranded.statusCode).toBe(422);
+    expect(stranded.json().error.fields).toHaveProperty('agenda.0.startsAt');
+
+    const followed = await staffJson('PATCH', `/api/events/${slug}`, {
+      ...moved,
+      agenda: [{ startsAt: moved.startsAt, title: 'A' }],
+    });
+    expect(followed.statusCode, followed.body).toBe(200);
+    expect(followed.json().data.agenda[0].startsAt).toBe(moved.startsAt);
+  });
 });
