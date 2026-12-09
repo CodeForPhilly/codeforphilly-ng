@@ -137,11 +137,11 @@ describe('EventEdit', () => {
     await user.type(screen.getByLabelText('Start time'), '18:00');
     await user.click(screen.getByText('Add a schedule'));
     await user.click(screen.getByRole('button', { name: 'Add schedule item' }));
-    // The new row starts on the event's date; push it two days out.
-    expect(screen.getByLabelText('Item 1 start date')).toHaveValue('2099-11-03');
-    await user.clear(screen.getByLabelText('Item 1 start date'));
-    await user.type(screen.getByLabelText('Item 1 start date'), '2099-11-05');
+    // Rows take a time only; one before the event's start is the next day,
+    // which is past this 6–8:30 PM event's end.
+    expect(screen.queryByLabelText('Item 1 start date')).toBeNull();
     await user.type(screen.getByLabelText('Item 1 start time'), '10:00');
+    expect(screen.getByText('Next day, Wednesday, November 4')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Item 1 title'), 'Demos');
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -200,7 +200,7 @@ describe('EventEdit', () => {
     );
   });
 
-  it('duplicate mode carries the series and shifts agenda rows one month', async () => {
+  it('duplicate mode carries the series and agenda rows follow the shifted date', async () => {
     const user = userEvent.setup();
     const calls = mockFetch(STAFF_ME);
     render('/events/new?from=2099-11-03-hack-night');
@@ -208,7 +208,6 @@ describe('EventEdit', () => {
     await screen.findByText('Copied from Code for Philly Hack Night. Check the date.');
     expect(screen.getByRole('combobox', { name: 'Series' })).toHaveValue('Monthly Hack Nights');
     expect(screen.getByText('Schedule (1)')).toBeInTheDocument();
-    expect(screen.getByLabelText('Item 1 start date')).toHaveValue('2099-11-06');
     expect(screen.getByLabelText('Item 1 start time')).toHaveValue('18:30');
     expect(screen.getByLabelText('Item 1 end time')).toHaveValue('19:00');
     expect(screen.getByLabelText('Item 1 title')).toHaveValue('Pitches');
@@ -222,6 +221,34 @@ describe('EventEdit', () => {
       {
         startsAt: '2099-11-06T23:30:00Z',
         endsAt: '2099-11-07T00:00:00Z',
+        title: 'Pitches',
+        venueName: 'Back room',
+        venueAddress: null,
+        description: null,
+      },
+    ]);
+  });
+
+  it('edit mode moves schedule items with the event date', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch(STAFF_ME);
+    render('/events/2099-11-03-hack-night/edit', 'edit');
+
+    const startDate = await screen.findByLabelText('Start date');
+    await user.clear(startDate);
+    await user.type(startDate, '2099-11-10');
+    await user.clear(screen.getByLabelText('End date'));
+    await user.type(screen.getByLabelText('End date'), '2099-11-10');
+    await user.click(screen.getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    const body = JSON.parse(calls.find((c) => c.method === 'PATCH')!.body!) as Record<string, unknown>;
+    // Oct 6, 6 PM EDT → Nov 10, 6 PM EST; the 6:30–7 PM item follows.
+    expect(body['startsAt']).toBe('2099-11-10T23:00:00Z');
+    expect(body['agenda']).toEqual([
+      {
+        startsAt: '2099-11-10T23:30:00Z',
+        endsAt: '2099-11-11T00:00:00Z',
         title: 'Pitches',
         venueName: 'Back room',
         venueAddress: null,

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addMinutesToWallClock,
   agendaDayHeading,
+  agendaItemDate,
+  agendaItemTimes,
   eventDateBlock,
   eventMonthHeading,
   formatCompactRange,
@@ -112,6 +114,62 @@ describe('wall-clock ↔ UTC', () => {
 
   it('adds 2h30 across midnight', () => {
     expect(addMinutesToWallClock('2026-11-03', '22:00', 150)).toEqual({ date: '2026-11-04', time: '00:30' });
+  });
+});
+
+describe('schedule items follow the event date', () => {
+  it('moves every item when the event date changes', () => {
+    // Dec 8 2026, 6 PM EST event; a 7–8 PM item.
+    expect(agendaItemTimes('2026-12-08', '18:00', '19:00', '20:00')).toEqual({
+      startsAt: '2026-12-09T00:00:00Z',
+      endsAt: '2026-12-09T01:00:00Z',
+    });
+    // Same item, event moved to Jan 12 2027: the item lands on Jan 12 too.
+    expect(agendaItemTimes('2027-01-12', '18:00', '19:00', '20:00')).toEqual({
+      startsAt: '2027-01-13T00:00:00Z',
+      endsAt: '2027-01-13T01:00:00Z',
+    });
+  });
+
+  it('puts an item exactly at the start time on the start date', () => {
+    expect(agendaItemDate('2026-12-08', '18:00', '18:00')).toBe('2026-12-08');
+    expect(agendaItemTimes('2026-12-08', '18:00', '18:00', '').startsAt).toBe('2026-12-08T23:00:00Z');
+  });
+
+  it('puts an item earlier than the start time on the next day', () => {
+    expect(agendaItemDate('2026-12-11', '22:00', '00:30')).toBe('2026-12-12');
+    expect(agendaItemTimes('2026-12-11', '22:00', '00:30', '01:00')).toEqual({
+      startsAt: '2026-12-12T05:30:00Z',
+      endsAt: '2026-12-12T06:00:00Z',
+    });
+    // Across a month and year end.
+    expect(agendaItemDate('2026-12-31', '22:00', '01:00')).toBe('2027-01-01');
+  });
+
+  it('runs an item end past midnight when it is at or before the item start', () => {
+    expect(agendaItemTimes('2026-12-11', '22:00', '23:30', '00:30')).toEqual({
+      startsAt: '2026-12-12T04:30:00Z',
+      endsAt: '2026-12-12T05:30:00Z',
+    });
+  });
+
+  it('keeps the wall-clock time when the event moves across a DST change', () => {
+    // Sat Oct 31 2026 is EDT; Sat Nov 7 2026 is EST.
+    expect(agendaItemTimes('2026-10-31', '18:00', '19:00', '').startsAt).toBe('2026-10-31T23:00:00Z');
+    expect(agendaItemTimes('2026-11-07', '18:00', '19:00', '').startsAt).toBe('2026-11-08T00:00:00Z');
+  });
+
+  it('resolves a past-midnight item on the DST change day in that day’s zone', () => {
+    // Event Sat Oct 31 2026, 10 PM EDT; 3 AM Sun Nov 1 is after fall-back (EST).
+    expect(agendaItemTimes('2026-10-31', '22:00', '03:00', '').startsAt).toBe('2026-11-01T08:00:00Z');
+    // Event Sat Mar 13 2027, 10 PM EST; 3:30 AM Sun Mar 14 is after spring-forward (EDT).
+    expect(agendaItemTimes('2027-03-13', '22:00', '03:30', '').startsAt).toBe('2027-03-14T07:30:00Z');
+  });
+
+  it('returns null when the event start or the item time is missing', () => {
+    expect(agendaItemDate('', '18:00', '19:00')).toBeNull();
+    expect(agendaItemDate('2026-12-08', '', '19:00')).toBeNull();
+    expect(agendaItemTimes('2026-12-08', '18:00', '', '')).toEqual({ startsAt: null, endsAt: null });
   });
 });
 
