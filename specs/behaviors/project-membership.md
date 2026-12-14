@@ -227,6 +227,14 @@ change their state.
 A notifier that finds no deliverable address for a recipient logs and skips
 that recipient; it never falls back to another person.
 
+The hold-end notice, the 14-day reminder and the close for age come from the
+application sweep ([api/projects-applications.md → Sweeps](../api/projects-applications.md#notes)),
+which runs **only on the deployment where `CFP_APPLICATION_SWEEP=true`,
+production alone**. Sandbox and production share the `published` branch and
+the sweep records a send before making it, so a second deployment sweeping
+would stamp notices on production data that it then fails to deliver (the
+sandbox has no mail token). Exactly one deployment may have the switch on.
+
 ## Migration from single maintainers
 
 A one-shot migration script (see [storage.md → Schema migrations](storage.md#schema-migrations))
