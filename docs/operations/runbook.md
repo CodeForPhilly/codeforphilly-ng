@@ -241,6 +241,16 @@ admin notices sent that nobody receives. A pod logs
 `application sweep disabled` at boot when the flag is off. If no deployment
 has it on, no reminders go out and no application closes for age.
 
+## Event reminder sweep runs on production only
+
+`CFP_EVENT_REMINDERS=true` is set in cfp-live-cluster alone
+([deploy.md](deploy.md)). The sweep records `reminders.weekSentAt` /
+`daySentAt` on the event before it sends, on the shared `published` branch,
+so a sandbox pod with the flag on (and no Postmark token) would mark event
+reminders sent that no attendee receives. A pod logs
+`event reminder sweep disabled` at boot when the flag is off. If no
+deployment has it on, no event reminders go out.
+
 ## Agents
 
 An agent is an automated moderator (the first is Code for Philly's ops bot)
