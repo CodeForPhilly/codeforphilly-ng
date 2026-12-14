@@ -231,6 +231,16 @@ It answers counts only, never emails. Spec:
 the flag on would delete production data. A pod logs
 `scheduled spam purge disabled` at boot when the flag is off.
 
+## Application sweep runs on production only
+
+`CFP_APPLICATION_SWEEP=true` is set in cfp-live-cluster alone
+([deploy.md](deploy.md)). The sweep records `notifiedAt` / `remindedAt` and
+closes 30-day-old applications before it sends, on the shared `published`
+branch, so a sandbox pod with the flag on (and no Postmark token) would mark
+admin notices sent that nobody receives. A pod logs
+`application sweep disabled` at boot when the flag is off. If no deployment
+has it on, no reminders go out and no application closes for age.
+
 ## Agents
 
 An agent is an automated moderator (the first is Code for Philly's ops bot)
