@@ -90,6 +90,13 @@ export const EnvSchema = z.object({
    */
   CFP_APPLICATION_SWEEP: z.enum(['true', 'false']).default('false'),
   /**
+   * Whether this pod runs the five-minute event reminder sweep
+   * (specs/behaviors/events.md#reminders). Off by default: the sweep records
+   * a reminder as sent before sending it, and sandbox and production share
+   * `published`, so exactly one deployment — production — may run it.
+   */
+  CFP_EVENT_REMINDERS: z.enum(['true', 'false']).default('false'),
+  /**
    * Host of the public-facing site (e.g. `codeforphilly.org` in prod,
    * `next-v2.codeforphilly.org` in sandbox). Used by the server-side
    * markdown renderer to distinguish internal from external links — anchors
@@ -178,6 +185,7 @@ export const envJsonSchema = {
     CFP_WEB_DIST_PATH: { type: 'string' },
     CFP_SCHEDULED_PURGE: { type: 'string', enum: ['true', 'false'], default: 'false' },
     CFP_APPLICATION_SWEEP: { type: 'string', enum: ['true', 'false'], default: 'false' },
+    CFP_EVENT_REMINDERS: { type: 'string', enum: ['true', 'false'], default: 'false' },
     CFP_SITE_HOST: { type: 'string', default: 'codeforphilly.org' },
     POSTMARK_SERVER_TOKEN: { type: 'string' },
     POSTMARK_MESSAGE_STREAM: { type: 'string', default: 'outbound' },
