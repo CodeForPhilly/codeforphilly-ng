@@ -197,13 +197,13 @@ describe('EventReminderService.sweep', () => {
     expect(spy).toHaveBeenCalledTimes(3);
   });
 
-  it('runs every five minutes outside tests and stops on close', async () => {
+  it('runs every five minutes outside tests where CFP_EVENT_REMINDERS is on, and stops on close', async () => {
     await app!.close();
     const setSpy = vi.spyOn(globalThis, 'setInterval');
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
     const { EventReminderService } = await import('../src/services/event-reminders.js');
     const sweepSpy = vi.spyOn(EventReminderService.prototype, 'sweep');
-    app = await buildTestApp({ NODE_ENV: 'development' });
+    app = await buildTestApp({ NODE_ENV: 'development', CFP_EVENT_REMINDERS: 'true' });
     await app.ready();
     expect(sweepSpy).toHaveBeenCalledTimes(1);
     const idx = setSpy.mock.calls.findIndex((c) => c[1] === SWEEP_INTERVAL_MS);
