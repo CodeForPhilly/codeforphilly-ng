@@ -12,6 +12,9 @@
  *
  * The blob hash is the `ETag`, so a revalidation is answered with 304 without
  * reading the blob at all; a 200 streams the blob with its `Content-Length`.
+ *
+ * Only raster images render inline; PDF and every other type download, and
+ * every response carries nosniff and a sandboxing CSP (see presentationFor).
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -25,27 +28,59 @@ function isSheetName(name: string): name is SheetName {
 }
 
 /**
- * Minimum-viable extension → Content-Type table. The set we care about
- * today is avatars + buzz images + the occasional PDF; unknown extensions
- * fall back to application/octet-stream (clients that need to render know
- * what they asked for).
+ * Extension → Content-Type for the types a browser may render inline from
+ * our origin: raster images only. A raster image cannot run script, so it
+ * is safe to show in place (and `<img>` embedding needs it).
+ *
+ * `svg` is deliberately absent. An SVG is an XML document that can carry
+ * script; served as image/svg+xml and opened directly, it runs with the
+ * site's cookies and session. SVG therefore falls through to
+ * application/octet-stream and downloads (specs/behaviors/storage.md →
+ * "Attachments").
  */
-const MIME_BY_EXT: Record<string, string> = {
+const INLINE_MIME_BY_EXT: Record<string, string> = {
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
   png: 'image/png',
   gif: 'image/gif',
   webp: 'image/webp',
   avif: 'image/avif',
-  svg: 'image/svg+xml',
+};
+
+/**
+ * Types served with their real Content-Type but always as a download. A PDF
+ * rendered by the browser's viewer on our origin is a document there (and a
+ * PDF can carry its own script), so it is never shown inline.
+ */
+const DOWNLOAD_MIME_BY_EXT: Record<string, string> = {
   pdf: 'application/pdf',
 };
 
-function inferContentType(key: string): string {
-  const dot = key.lastIndexOf('.');
-  if (dot < 0 || dot === key.length - 1) return 'application/octet-stream';
-  const ext = key.slice(dot + 1).toLowerCase();
-  return MIME_BY_EXT[ext] ?? 'application/octet-stream';
+/**
+ * Applies to the attachment response itself, not to a page that embeds it
+ * with `<img>`: if a blob is ever rendered as a document, it can load
+ * nothing and runs in a unique origin with no script.
+ */
+const ATTACHMENT_CSP = "default-src 'none'; sandbox";
+
+interface Presentation {
+  readonly contentType: string;
+  readonly disposition: string;
+}
+
+function presentationFor(name: string): Presentation {
+  const dot = name.lastIndexOf('.');
+  const ext = dot < 0 ? '' : name.slice(dot + 1).toLowerCase();
+  const inline = Object.hasOwn(INLINE_MIME_BY_EXT, ext) ? INLINE_MIME_BY_EXT[ext] : undefined;
+  if (inline) return { contentType: inline, disposition: 'inline' };
+  const download = Object.hasOwn(DOWNLOAD_MIME_BY_EXT, ext) ? DOWNLOAD_MIME_BY_EXT[ext] : undefined;
+  // Only these characters reach the header, so no quoting or encoding is
+  // needed and nothing in a key can break out of the filename parameter.
+  const filename = name.replace(/[^A-Za-z0-9._-]/g, '_');
+  return {
+    contentType: download ?? 'application/octet-stream',
+    disposition: `attachment; filename="${filename}"`,
+  };
 }
 
 /**
@@ -115,9 +150,13 @@ export async function attachmentRoutes(fastify: FastifyInstance): Promise<void> 
       if (!blob) throw new ApiNotFoundError(`attachment not found: ${key}`);
 
       const etag = `"${blob.hash}"`;
+      const { contentType, disposition } = presentationFor(name);
       reply
         .header('ETag', etag)
-        .header('Cache-Control', 'public, max-age=3600');
+        .header('Cache-Control', 'public, max-age=3600')
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', ATTACHMENT_CSP)
+        .header('Content-Disposition', disposition);
       if (request.headers['if-none-match'] === etag) {
         return reply.code(304).send();
       }
@@ -125,7 +164,7 @@ export async function attachmentRoutes(fastify: FastifyInstance): Promise<void> 
       // Stream rather than buffer: gitsheets serves small blobs from one
       // in-core read and pipes larger ones from git.
       return reply
-        .type(inferContentType(key))
+        .type(contentType)
         .header('Content-Length', blob.size)
         .send(blob.stream());
     },
