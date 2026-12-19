@@ -183,6 +183,28 @@ people/janedoe/avatar-128.jpg
 
 The on-record key (`avatarKey`) references the attachment path relative to the data repo root, `<sheet>/<record path>/<name>`. Web serves attachments via `GET /api/attachments/<key>`, which resolves the key through the sheet's current read snapshot. The response streams the blob with `Content-Length`, `ETag: "<blob hash>"` and `Cache-Control: public, max-age=3600`; a request whose `If-None-Match` matches gets `304` with no body. A key outside any sheet, or with no blob, is `404`; an empty blob is a `200` with an empty body.
 
+Attachments are served from the site's own origin, so the route never lets one run script or reach the site's session there. The `Content-Type`, disposition and policy follow the key's extension (case-insensitive):
+
+| Extension | `Content-Type` | `Content-Disposition` | `Content-Security-Policy` |
+| --- | --- | --- | --- |
+| `jpg`, `jpeg` | `image/jpeg` | `inline` | strict |
+| `png` | `image/png` | `inline` | strict |
+| `gif` | `image/gif` | `inline` | strict |
+| `webp` | `image/webp` | `inline` | strict |
+| `avif` | `image/avif` | `inline` | strict |
+| `svg` | `image/svg+xml` | `inline` | SVG |
+| `pdf` | `application/pdf` | `attachment; filename="<name>"` | strict |
+| anything else, or none | `application/octet-stream` | `attachment; filename="<name>"` | strict |
+
+- **strict** is `default-src 'none'; sandbox`.
+- **SVG** is `default-src 'none'; style-src 'unsafe-inline'; sandbox`, the policy GitHub serves raw SVG with.
+
+`<name>` is the key's last segment with every character outside `A-Z a-z 0-9 . _ -` replaced by `_`. Every `200` and `304` carries `X-Content-Type-Options: nosniff` and its policy. A policy governs the attachment's own response only; an `<img>` that embeds it is unaffected.
+
+- **SVG renders inline only under its policy.** An SVG can carry script; opened directly, `sandbox` (no `allow-scripts`, no `allow-same-origin`) runs it with script disabled in an opaque origin, so it never sees the site's cookies or session. `style-src 'unsafe-inline'` lets its own inline styles paint; it loads nothing else, `data:` images and fonts included, when opened directly. Inside an `<img>` the browser runs no script and loads no external resources anyway.
+- **An upload path that accepts SVG must sanitize it on the way in.** None exists today: avatars are re-encoded to JPEG. The change that first adds one also strips script, event handlers, external references, DOCTYPE and entities, and caps the size.
+- **A PDF downloads** rather than rendering in the browser's viewer on our origin.
+
 ## In-memory representation
 
 At boot the API reads every blob in every sheet, parses TOML, validates against the Zod schemas in `packages/shared`, and constructs a typed in-memory representation:
