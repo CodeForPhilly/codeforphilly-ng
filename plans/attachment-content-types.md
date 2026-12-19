@@ -3,7 +3,7 @@ status: done
 depends: [attachments-serving]
 specs:
   - specs/behaviors/storage.md
-pr: TBD
+pr: 283
 ---
 
 # Plan: serve attachments as raster images or downloads only
