@@ -152,6 +152,10 @@ pass lands on `spam-detection`. It is documented alongside the other
 operator-facing scripts. Counts (evaluated, pruned, cascade deletions, authors
 unlinked) are reported each run.
 
+The one-time cleanup of the imported accounts that remain is a separate,
+reviewed batch with its own rules and the purge cascade, not this prune:
+[historical-member-cleanup.md](./historical-member-cleanup.md).
+
 ## Open questions
 
 - `SPAM_CONFIDENCE_THRESHOLD` default (0.8) — tune against the verdict

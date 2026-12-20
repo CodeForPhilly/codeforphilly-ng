@@ -147,4 +147,5 @@ An agent with a `moderation:vote` grant may cast staged spam / not-spam votes wi
 
 - storage.md — all writes go through the in-process mutex; purge is one transaction.
 - spam-exclusion.md — offline prune and on-demand purge share cascade semantics; keep aligned.
+- historical-member-cleanup.md — the one-time offline batch that removes imported spam and empty dead-mailbox accounts; it computes what a removal takes by running this purge cascade.
 - API endpoints + response placeholder shape are specified in api/people.md.
